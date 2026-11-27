@@ -106,7 +106,17 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
   ok(r && r.char === 2 && r.ui === 1 && r.sfx === 1 && r.bgm === 1 && r.total === 5, '공개 저장소 파일을 에셋 종류별로 셈', r);
   ok(d.game_repos.length === 1 && d.game_repos[0].owner === 'me' && d.games[0].data.repo, '저장소 연결이 계정에 저장됨');
   ok((await p.innerText('.grepo.on')).includes('파일 2개'), '내 견적 카드에 저장소 결과가 보임');
-  await p.fill('.grepo.on', '').catch(() => {});
+  // 8-1) 즉시 반영 켜기 → 비밀값 저장, 웹훅 주소 안내. 서버(웹훅)가 다시 센 결과를 내 견적을 열 때 받아 옴
+  await p.click('[data-ghon]'); await p.waitForTimeout(500);
+  d = await db(); r = await ev(() => ({ cid: GAMES[0].cloudId, txt: [...document.querySelectorAll('.ghook input')].map((i) => i.value).join(' ') }));
+  ok(/^[0-9a-f]{48}$/.test(d.game_repos[0].hook_secret || '') && r.txt.includes('functions/v1/github-webhook?g=' + r.cid) && r.txt.includes(d.game_repos[0].hook_secret), '즉시 반영을 켜면 견적 전용 비밀값과 웹훅 주소가 보임', { secret: d.game_repos[0].hook_secret });
+  await ev(() => { const g = window.__mockdb.game_repos[0]; g.scan = Object.assign({}, g.scan, { char: 9, total: 12 }); g.scanned_at = new Date().toISOString(); g.hook_at = new Date().toISOString(); g.hook_error = null; __t.ev('GH.pulled = 0'); __t.go('games'); });
+  await p.waitForTimeout(500);
+  r = await ev(() => ({ char: GAMES[0].repo.scan.char, txt: document.querySelector('.ghook').innerText }));
+  ok(r.char === 9 && r.txt.includes('연결됨'), '웹훅이 다시 센 결과와 연결 상태를 내 견적 화면이 받아 옴', r);
+  await p.click('.ghook summary').catch(() => {}); await p.click('[data-ghoff]'); await p.waitForTimeout(400);
+  d = await db(); ok(d.game_repos[0].hook_secret === null && !(await p.$('[data-ghoff]')), '즉시 반영을 끄면 비밀값이 지워짐');
+
 
   // 9) 도구 소식
   await ev(() => go('news')); await p.waitForTimeout(400);

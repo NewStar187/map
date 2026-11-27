@@ -53,7 +53,7 @@
         if (t === 'works') { o.status = 'pending'; o.created_at = new Date().toISOString(); var p = db.profiles.filter(function (x) { return x.id === uid(); })[0]; p.tokens += 10; }
         if (t === 'comments') { o.id = db.comments.length + 100; o.created_at = new Date().toISOString(); }
         if (t === 'tool_reviews') { var had = all.some(function (x) { return x.tool_id === o.tool_id && x.user_id === o.user_id; }); if (!had) db.profiles.filter(function (x) { return x.id === uid(); })[0].tokens += 5; }
-        var keyOf = { games: ['id'], work_votes: ['work_id', 'user_id'], tool_reviews: ['tool_id', 'user_id'] }[t];
+        var keyOf = { games: ['id'], work_votes: ['work_id', 'user_id'], tool_reviews: ['tool_id', 'user_id'], game_repos: ['game_id'] }[t];
         if (self.op === 'upsert' && keyOf) { var i = all.findIndex(function (x) { return keyOf.every(function (k) { return x[k] === o[k]; }); }); if (i >= 0) { all[i] = Object.assign(all[i], o); return { data: null, error: null }; } }
         if (t === 'games') o.updated_at = new Date().toISOString();
         all.push(o); return { data: null, error: null };

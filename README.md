@@ -11,7 +11,7 @@
 | `src/js/`, `src/style.css`, `src/shell-*.html` | 이전 화면(classic)과 견적 엔진 |
 | `build.mjs`, `tools-pool.mjs` | `dist/index.html`(새 화면), `dist/classic.html`(이전 화면), `dist/admin.html`(운영 화면)을 만든다 |
 | `data/` | 도구 기준 데이터(기본 15개, 추가 21개, 추가 22개)와 기준 프롬프트 |
-| `supabase/` | 데이터베이스 구조와 변경 SQL, 저장소 설정, Edge Function(`assistant`, `collect-news`) |
+| `supabase/` | 데이터베이스 구조와 변경 SQL, 저장소 설정, Edge Function(`assistant`, `collect-news`, `github-webhook`) |
 | `admin/` | 운영 화면(가격·약관 확인, 변경 소식 등록, 결과물 검토) |
 | `test/` | 자동 검사 |
 | `docs/` | 직접 하실 일, 가격·약관 확인 목록, 검증 전 도구 확인 결과, 기준 프롬프트 |
@@ -25,7 +25,7 @@
 | `20-saves.js` | 견적 저장과 '내 견적' 화면. 서버 없이 브라우저에 저장하고, 로그인하면 계정으로 옮긴다 |
 | `30-ai.js` | AI 도우미를 `assistant` 함수에 연결. 실패하면 간단 모드 |
 | `40-news.js` | 도구 소식 화면과 도구 페이지의 소식 칸 |
-| `50-repo.js` | 저장한 견적에 공개 GitHub 저장소를 연결해 에셋 종류별 파일 수를 센다 |
+| `50-repo.js` | 저장한 견적에 공개 GitHub 저장소를 연결해 에셋 종류별 파일 수를 센다. 즉시 반영(웹훅)을 켜면 push 할 때마다 서버가 다시 센다 |
 
 화면 코드(`src/team/index.html`)에는 `HOOK`, `VIEWS`, `TOKR` 연결 지점만 있고, 서버와 주고받는 일은 모두 연결 코드가 한다. 서버 설정이 없으면 연결 지점이 비어 있어 시안처럼 동작한다. 화면을 고칠 때는 이 파일을 직접 고친다. 도구 목록(`POOL`)은 빌드할 때 `data/*.json`에서 채워지므로 화면 파일에는 `/*__POOL__*/` 자리만 둔다.
 

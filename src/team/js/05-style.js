@@ -43,6 +43,13 @@ input[type="email"],input[type="password"]{width:100%;padding:10px 12px;border-r
 .nh time{margin-left:auto;color:var(--dim)}
 .nt{margin-top:6px;font-weight:600;line-height:1.45}.nt a{color:var(--text)}
 .nb{margin-top:4px;font-size:13.5px;color:var(--muted);line-height:1.55}
+.ghook{display:grid;gap:8px;padding:10px 12px;border-radius:10px;background:#1b1730;border:1px dashed var(--rim2);font-size:14px;color:var(--muted)}
+.ghook summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ghook b{color:var(--text)}
+.ghook ol{margin:4px 0 0;padding-left:20px;display:grid;gap:8px;line-height:1.55}
+.ghook .cp{display:flex;gap:6px;margin-top:4px}.ghook .cp input{flex:1;min-width:0;min-height:38px;font-size:13px;font-family:ui-monospace,Consolas,monospace}
+.ghook .cp .btn2{min-height:38px;padding:0 12px}
+.ghook code{font-size:12.5px;background:#2a2545;padding:1px 5px;border-radius:4px}
+.hk{font-size:12.5px;font-weight:700;padding:1px 7px;border-radius:5px}.hk.ok{background:#16302a;color:var(--good)}.hk.wait{background:#2a2545;color:#cfc8ef;font-weight:500}.hk.bad{background:#3a1d25;color:var(--mult)}
 a.plink{position:fixed;right:14px;bottom:10px;z-index:5;font-size:12.5px;color:var(--dim);text-decoration:underline;text-underline-offset:3px}
 @media (max-width:640px){.grrows li{grid-template-columns:72px minmax(40px,1fr) 70px}.grrows em{display:none}.gsum{justify-items:start}}
 </style>`);

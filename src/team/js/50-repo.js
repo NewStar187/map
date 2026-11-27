@@ -2,8 +2,11 @@
    저장한 견적에 공개 GitHub 저장소를 연결하면, 파일 목록을 읽어 에셋 종류별로 세고 견적 수량과 나란히 보여 준다.
    - 브라우저가 GitHub 공개 API 를 직접 부른다(로그인·토큰 없음, 접속 주소당 시간당 60회).
    - 분류 규칙: 저장소 맨 위의 map-assets.json 이 있으면 그 폴더 지정을 먼저 따르고, 없으면 폴더·파일 이름의 낱말과 확장자로 고른다.
-   - '다시 확인'은 사용자가 누를 때 한다. 자동으로 다시 세는 방식(즉시 반영 / 정한 시각)은 정해지면 서버 작업이 game_repos 표를 같이 쓴다. */
-const GH = { busy: {}, err: {} };
+   - '다시 확인'을 누르면 화면이 바로 다시 센다.
+   - 즉시 반영: 로그인한 상태에서 '즉시 반영 켜기'를 누르면 견적마다 비밀값을 만들고, 사용자가 저장소에 웹훅을 등록하면
+     push 할 때마다 Edge Function github-webhook 이 서버에서 다시 세어 game_repos 에 저장한다. 화면은 내 견적을 열 때 그 결과를 받아 온다.
+   - 분류 규칙은 supabase/functions/github-webhook/index.ts 와 같다(test/webhook.test.mjs 가 비교한다). */
+const GH = { busy: {}, err: {}, pulled: 0 };
 const GH_EXT = { img: /\.(png|gif|webp|jpe?g|aseprite|ase|psd|kra|svg|tga|bmp)$/i, audio: /\.(wav|ogg|mp3|flac|aiff?)$/i, model: /\.(fbx|glb|gltf|obj|blend|vox)$/i, text: /\.(json|ya?ml|csv|txt|ink|yarn|dlg|po)$/i };
 const GH_KW = {
   ui: /(^|[\/_\-. ])(ui|gui|hud|icons?|buttons?|fonts?|menus?|cursors?)([\/_\-. ]|$)/i,
@@ -71,6 +74,7 @@ HOOK.gameExtra = g => {
   return `<div class="grepo on"><p class="grh"><a href="https://github.com/${esc(r.owner)}/${esc(r.repo)}" target="_blank" rel="noopener noreferrer">github.com/${esc(r.owner)}/${esc(r.repo)} ↗</a><span>${esc(r.branch)} · ${dateTxt(r.at)} 확인${r.scan.conf ? ' · map-assets.json 기준' : ''}</span>
       <button type="button" class="ghost" data-grscan="${esc(g.id)}" ${busy ? 'disabled' : ''}>${busy ? '확인 중…' : '다시 확인'}</button><button type="button" class="ghost" data-groff="${esc(g.id)}">연결 해제</button></p>
     <ul class="grrows">${rows.map(a => { const n = r.scan[a.id] || 0, m = cnt[a.id] || 0, pct = m ? Math.min(100, Math.round(n / m * 100)) : n ? 100 : 0; return `<li><span>${a.label}</span><span class="gbar" aria-hidden="true"><i style="width:${pct}%"></i></span><b>파일 ${n}개</b><em>견적 ${m}${a.unit}</em></li>`; }).join('')}</ul>
+    ${hookHTML(g)}
     <p class="grnote">파일 수와 견적 수량은 단위가 다를 수 있습니다(캐릭터 1종에 그림 여러 장 등). 분류하지 못한 그림·모델 ${r.scan.unsorted}개${r.scan.truncated ? ' · 파일이 많아 일부만 셌습니다' : ''}. 폴더를 직접 지정하려면 저장소 맨 위에 map-assets.json 을 두십시오(예: {"char": ["Assets/Characters"]}).</p>${err}</div>`;
 };
 document.addEventListener('submit', e => {
@@ -85,3 +89,56 @@ document.addEventListener('click', e => {
   if (s) { const g = GAMES.find(x => x.id === s.dataset.grscan); if (g && g.repo) runScan(g, g.repo); }
   if (o) { const g = GAMES.find(x => x.id === o.dataset.groff); if (!g) return; g.repo = null; delete GH.err[g.id]; saveRepo(g); toast('저장소 연결을 해제했습니다.'); VIEWS.games(); }
 });
+
+/* ---------- 즉시 반영(커밋할 때마다 다시 세기) ---------- */
+const hookUrl = g => `${String(CFG.supabaseUrl || '').replace(/\/$/, '')}/functions/v1/github-webhook?g=${g.cloudId}`;
+function hookHTML(g) {
+  if (!CLOUD.on) return '';
+  if (!signedIn() || !g.cloudId) return '<p class="grnote">로그인한 상태에서 저장한 견적은 커밋할 때마다 자동으로 다시 세도록 설정할 수 있습니다.</p>';
+  const h = g.hook || {};
+  if (!h.secret) return `<div class="ghook"><p><b>즉시 반영</b> 저장소에 커밋(push)할 때마다 자동으로 다시 셉니다.</p><button type="button" class="btn2" data-ghon="${esc(g.id)}">즉시 반영 켜기</button></div>`;
+  const st = h.error ? `<span class="hk bad">문제: ${esc(h.error)}</span>` : h.at ? `<span class="hk ok">연결됨 · 마지막 신호 ${dateTxt(h.at)} ${new Date(h.at).toTimeString().slice(0, 5)}</span>` : '<span class="hk wait">GitHub에서 아직 신호가 오지 않았습니다. 아래 순서로 웹훅을 등록하십시오.</span>';
+  return `<details class="ghook" ${h.at && !h.error ? '' : 'open'}><summary><b>즉시 반영 켜짐</b> ${st}</summary>
+    <ol>
+      <li>GitHub 저장소 → <b>Settings</b> → <b>Webhooks</b> → <b>Add webhook</b>을 엽니다. <a href="https://github.com/${esc(g.repo.owner)}/${esc(g.repo.repo)}/settings/hooks/new" target="_blank" rel="noopener noreferrer">바로 열기 ↗</a></li>
+      <li><b>Payload URL</b>에 아래 주소를 넣습니다.<span class="cp"><input type="text" readonly value="${esc(hookUrl(g))}" aria-label="Payload URL"><button type="button" class="btn2" data-gcopy="${esc(hookUrl(g))}">복사</button></span></li>
+      <li><b>Content type</b>은 <code>application/json</code>을 고릅니다.</li>
+      <li><b>Secret</b>에 아래 값을 넣습니다. 이 값은 이 견적 전용이며 다른 곳에 공유하지 마십시오.<span class="cp"><input type="text" readonly value="${esc(h.secret)}" aria-label="Secret"><button type="button" class="btn2" data-gcopy="${esc(h.secret)}">복사</button></span></li>
+      <li>이벤트는 <b>Just the push event</b>를 그대로 두고 <b>Add webhook</b>을 누릅니다. 위 상태가 '연결됨'으로 바뀌면 끝입니다(내 견적 화면을 다시 열면 바뀝니다).</li>
+    </ol>
+    <p class="grnote">${esc(g.repo.branch || '기본')} 브랜치에 push 할 때만 다시 셉니다. 끄려면 아래 버튼을 누르고 GitHub의 웹훅도 지우십시오.</p>
+    <button type="button" class="ghost" data-ghoff="${esc(g.id)}">즉시 반영 끄기</button></details>`;
+}
+function newSecret() { const b = new Uint8Array(24); crypto.getRandomValues(b); return [...b].map(x => x.toString(16).padStart(2, '0')).join(''); }
+function repoRow(g, extra) { return Object.assign({ game_id: g.cloudId, user_id: CLOUD.user.id, owner: g.repo.owner, repo: g.repo.repo, branch: g.repo.branch, scan: g.repo.scan, scanned_at: g.repo.at }, extra); }
+document.addEventListener('click', e => {
+  const on = e.target.closest('[data-ghon]'), off = e.target.closest('[data-ghoff]'), cp = e.target.closest('[data-gcopy]');
+  if (cp) { const v = cp.dataset.gcopy; (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(() => toast('복사되었습니다.'), () => { const i = cp.previousElementSibling; if (i) { i.select(); toast('선택된 글자를 Ctrl+C로 복사하십시오.'); } }); return; }
+  if (!on && !off) return;
+  const g = GAMES.find(x => x.id === (on || off).dataset[on ? 'ghon' : 'ghoff']); if (!g || !g.repo || !signedIn() || !g.cloudId) return;
+  const secret = on ? newSecret() : null;
+  pushGame(g).then(() => CLOUD.sb.from('game_repos').upsert(repoRow(g, { hook_secret: secret, hook_at: null, hook_error: null }))).then(r => {
+    if (r && r.error) return cloudErr(r.error, on ? '즉시 반영을 켜지' : '즉시 반영을 끄지');
+    g.hook = secret ? { secret, at: null, error: null } : null;
+    toast(on ? '즉시 반영이 켜졌습니다. 안내에 따라 GitHub에 웹훅을 등록하십시오.' : '즉시 반영이 꺼졌습니다. GitHub 저장소의 웹훅도 지우십시오.');
+    if (S.step === 'games') VIEWS.games();
+  });
+});
+/* 내 견적을 열 때 서버가 다시 센 결과(즉시 반영)와 웹훅 상태를 받아 온다 */
+function pullRepos() {
+  if (!signedIn() || Date.now() - GH.pulled < 4000) return;
+  GH.pulled = Date.now();
+  CLOUD.sb.from('game_repos').select('game_id,owner,repo,branch,scan,scanned_at,hook_secret,hook_at,hook_error').then(r => {
+    if (r.error) return;
+    let changed = false;
+    (r.data || []).forEach(x => {
+      const g = GAMES.find(y => y.cloudId === x.game_id); if (!g) return;
+      const repo = { owner: x.owner, repo: x.repo, branch: x.branch, scan: x.scan || {}, at: x.scanned_at || (g.repo && g.repo.at) || new Date().toISOString() };
+      const hook = x.hook_secret ? { secret: x.hook_secret, at: x.hook_at, error: x.hook_error } : null;
+      if (JSON.stringify([g.repo, g.hook || null]) !== JSON.stringify([repo, hook])) { g.repo = repo; g.hook = hook; changed = true; }
+    });
+    if (changed) { saveLocalGames(); if (S.step === 'games' && !$('#md').open) VIEWS.games(); }
+  });
+}
+const _gamesView = VIEWS.games;
+VIEWS.games = function () { _gamesView(); pullRepos(); };

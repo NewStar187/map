@@ -198,3 +198,13 @@ test('도구 재확인 SQL(007)은 오류 없이 들어가고, 두 번 실행해
   assert.equal((await db.query(`select rights from tool_plans where tool_id = 'gameicons'`)).rows[0].rights, 'attr');
   assert.equal((await db.query(`select count(*) filter (where status = 'verified') as v from tools`)).rows[0].v, before);
 });
+
+test('GitHub 즉시 반영 SQL(008): 비밀값 칸, 형식 검사, 본인만 읽기', async () => {
+  const sql = readFileSync(new URL('../supabase/migrations-008-github-webhook.sql', import.meta.url), 'utf8');
+  await db.exec('reset role;'); await db.exec(sql); await db.exec(sql);
+  const r = (await db.query(`select game_id, user_id from game_repos limit 1`)).rows[0];
+  await as(r.user_id, `update game_repos set hook_secret = $1 where game_id = $2`, ['ab'.repeat(24), r.game_id]);
+  assert.equal((await db.query(`select hook_secret from game_repos where game_id = $1`, [r.game_id])).rows[0].hook_secret, 'ab'.repeat(24));
+  await assert.rejects(as(r.user_id, `update game_repos set hook_secret = 'short' where game_id = $1`, [r.game_id]));
+  assert.equal((await as(bob, `select hook_secret from game_repos`)).rows.length, 0);
+});
