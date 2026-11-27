@@ -60,4 +60,21 @@ a.plink{position:fixed;right:14px;bottom:10px;z-index:5;font-size:12.5px;color:v
 const _renderHomeP = renderHome;
 renderHome = function () { _renderHomeP(); if (!document.querySelector('a.plink')) { const a = document.createElement('a'); a.className = 'plink'; a.href = 'privacy'; a.textContent = '개인정보처리방침'; document.body.appendChild(a); } };
 const _goP = go;
-go = function (step) { const a = document.querySelector('a.plink'); if (a && step !== 'home') a.remove(); return _goP(step); };
+go = function (step) {
+  const a = document.querySelector('a.plink'); if (a && step !== 'home') a.remove();
+  /* 처음 화면이나 커뮤니티로 갈 때는 AI 도우미 창을 닫는다(좁은 화면에서는 창이 위쪽 버튼을 가린다) */
+  if (step !== 'q' && step !== 'assets' && step !== 'score' && step !== 'receipt') { const d = document.getElementById('aid'); if (d && d.classList.contains('open')) aiOpen(false); }
+  const md = document.getElementById('md'); if (md && md.open) md.close();
+  try { return _goP(step); }
+  catch (e) { reportErr(e); if (step !== 'home') { try { S.step = 'home'; document.body.classList.add('home'); renderHome(); } catch (e2) { reportErr(e2); } } }
+};
+/* 화면 오류를 화면에 알린다. 문구를 그대로 알려 주면 원인을 찾을 수 있다 */
+let ERR_SHOWN = 0;
+function reportErr(e) {
+  const m = String((e && (e.message || e.reason && e.reason.message || e.reason)) || e || '').slice(0, 160);
+  if (window.console) console.error('[MAP] 화면 오류', e);
+  if (!m || /ResizeObserver|Script error/.test(m) || Date.now() - ERR_SHOWN < 3000) return;
+  ERR_SHOWN = Date.now(); try { toast('화면 오류가 났습니다: ' + m); } catch (_) {}
+}
+window.addEventListener('error', e => reportErr(e.error || e.message));
+window.addEventListener('unhandledrejection', e => reportErr(e.reason));
