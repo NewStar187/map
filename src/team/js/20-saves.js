@@ -2,7 +2,7 @@
    서버 없이도 이 브라우저(localStorage)에 저장한다. 로그인하면 계정(games 표)에 저장하고,
    로그인 전에 저장한 견적은 로그인할 때 계정으로 옮긴다. */
 const GAMES = (() => { try { const v = JSON.parse(localStorage.getItem('map.games') || '[]'); return Array.isArray(v) ? v.filter(g => g && g.id && g.snap) : []; } catch (e) { return []; } })();
-let GNEW = null;
+let GNEW = null, GREN = null;
 function saveLocalGames() { try { localStorage.setItem('map.games', JSON.stringify(GAMES.filter(g => !g.cloudId))); } catch (e) {} }
 /* 지금 견적 조건 전체(직접 만든 장르 포함) */
 function flowSnap() {
@@ -33,25 +33,16 @@ function quoteSummary() {
 }
 function gameName() { const g = S.ans.genre.map(id => labelOf('genre', id)); return ((g.length ? g.join('·') : '이름 없는 게임') + ' 견적').slice(0, 30); }
 
-/* 저장 창 */
+/* 견적 저장: 누르면 바로 저장하고 내 견적 화면으로 간다. 이름은 내 견적 화면에서 바꾼다 */
 HOOK.save = () => {
-  ensureCounts(); const sum = quoteSummary();
-  $('#mdIn').innerHTML = `<div class="md-h"><div><p class="kick">견적 저장</p><h2 id="mdT">견적서 저장</h2><p class="qsub" style="margin-top:4px">${signedIn() ? '내 계정에 저장됩니다.' : CLOUD.on ? '지금은 이 브라우저에 저장됩니다. 로그인하면 계정으로 옮겨집니다.' : '이 브라우저에 저장됩니다.'}</p></div><button type="button" class="x" data-act="close" aria-label="닫기">×</button></div>
-    <form id="svF" class="md-in" style="padding:0" novalidate>
-      <label class="f" for="svName">견적 이름<input type="text" id="svName" maxlength="30" value="${esc(gameName())}"></label>
-      <p class="qsub">${esc(sum.game)} · 에셋 ${sum.assets}개 · 월 ${fmtW(sum.price)}${sum.once ? ` · 한 번 구매 ${fmtW(sum.once)}` : ''}</p>
-      <p class="err" id="svErr" role="alert"></p>
-      <div class="acts" style="display:flex;flex-wrap:wrap;gap:10px"><button type="submit" class="btn gold">저장</button>${CLOUD.on && !signedIn() ? '<button type="button" class="btn2" data-acct="in">로그인 후 저장</button>' : ''}</div></form>`;
-  const md = $('#md'); delete md.dataset.work; if (!md.open) md.showModal(); setTimeout(() => { const n = $('#svName'); if (n) { n.focus(); n.select(); } }, 30);
-};
-document.addEventListener('submit', e => {
-  if (e.target.id !== 'svF') return; e.preventDefault();
-  const name = $('#svName').value.trim(); if (!name) { $('#svErr').textContent = '견적 이름을 입력하십시오.'; return; }
-  const g = { id: 'g' + Date.now().toString(36), name: name.slice(0, 30), at: new Date().toISOString(), snap: flowSnap(), sum: quoteSummary() };
+  ensureCounts();
+  const g = { id: 'g' + Date.now().toString(36), name: gameName(), at: new Date().toISOString(), snap: flowSnap(), sum: quoteSummary() };
   GAMES.unshift(g); GNEW = g.id; saveLocalGames();
   if (signedIn()) pushGame(g);
-  $('#md').close(); toast('견적이 저장되었습니다.'); go('games');
-});
+  toast(signedIn() ? '견적이 내 계정에 저장되었습니다.' : CLOUD.on ? '견적이 이 브라우저에 저장되었습니다. 로그인하면 계정으로 옮겨집니다.' : '견적이 저장되었습니다.');
+  go('games');
+};
+HOOK.gamesDesc = () => GAMES.length ? `저장한 견적서 ${GAMES.length}개를 확인하고 GitHub 저장소의 진행 상황과 비교합니다` : '저장한 견적서를 다시 확인합니다. 견적서 화면에서 ‘견적 저장’을 누르면 여기에 모입니다';
 
 /* 서버: 내 견적 */
 function gameRow(g) {
@@ -86,14 +77,13 @@ function deleteGame(g) {
 /* 처음 화면 메뉴와 내 견적 화면 */
 HOOK.homeItems = () => {
   const out = [];
-  if (GAMES.length) out.push(['games', `내 견적 ${GAMES.length}개`, '저장한 견적서를 다시 열거나 GitHub 저장소의 진행 상황과 비교합니다']);
   return out;
 };
 const dateTxt = iso => { const d = new Date(iso); return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`; };
 VIEWS.games = () => {
   hidePeek();
   const card = g => `<article class="gcard ${g.id === GNEW ? 'new' : ''}" data-gid="${esc(g.id)}">
-      <div class="gtop"><div><h2>${esc(g.name)}</h2><p>${esc(g.sum.game)} · ${dateTxt(g.at)}${g.cloudId ? ' · 계정에 저장됨' : ' · 이 브라우저'}</p></div>
+      <div class="gtop"><div>${GREN === g.id ? `<form class="gren" data-grenf="${esc(g.id)}"><label class="sr" for="gn-${esc(g.id)}">견적 이름</label><input type="text" id="gn-${esc(g.id)}" maxlength="30" value="${esc(g.name)}"><button type="submit" class="btn2">저장</button><button type="button" class="ghost" data-grenx>취소</button></form>` : `<h2>${esc(g.name)} <button type="button" class="ghost gren-b" data-gren="${esc(g.id)}" aria-label="${esc(g.name)} 이름 바꾸기">이름 바꾸기</button></h2>`}<p>${esc(g.sum.game)} · ${dateTxt(g.at)}${g.cloudId ? ' · 계정에 저장됨' : ' · 이 브라우저'}</p></div>
         <div class="gsum"><b>월 ${fmtW(g.sum.price)}</b>${g.sum.once ? `<span>한 번 구매 ${fmtW(g.sum.once)}</span>` : ''}</div></div>
       <p class="gtools">${g.sum.tools.length ? g.sum.tools.map(n => `<span>${esc(n)}</span>`).join('') : '<span>무료·직접 제작</span>'}<em>에셋 ${g.sum.assets}개 · 총 제작 ${g.sum.make}장</em></p>
       ${HOOK.gameExtra ? HOOK.gameExtra(g) : ''}
@@ -124,3 +114,17 @@ function resumeFlow() {
   if (FLOW.includes(step)) S.lastFlow = step;
   return step;
 }
+
+/* 견적 이름 바꾸기 */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-gren]'), x = e.target.closest('[data-grenx]');
+  if (b) { GREN = b.dataset.gren; VIEWS.games(); const i = document.querySelector('.gren input'); if (i) { i.focus(); i.select(); } }
+  else if (x) { GREN = null; VIEWS.games(); }
+});
+document.addEventListener('submit', e => {
+  const f = e.target.closest('[data-grenf]'); if (!f) return; e.preventDefault();
+  const g = GAMES.find(y => y.id === f.dataset.grenf), v = f.querySelector('input').value.trim().slice(0, 30);
+  if (!g || !v) return;
+  g.name = v; GREN = null; saveLocalGames(); if (signedIn() && g.cloudId) pushGame(g);
+  toast('견적 이름을 바꿨습니다.'); VIEWS.games();
+});

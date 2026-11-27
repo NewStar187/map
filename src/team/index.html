@@ -393,6 +393,7 @@ dialog.md::backdrop{background:rgba(6,5,10,.72)}
 /* 처음 화면: 움직이는 무대 위 타이틀 */
 #bgCv{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:none;pointer-events:none}
 body.home #bgCv{display:block}
+body.home #map{visibility:hidden}
 body.home{background:#140f2b}
 main{position:relative;z-index:1}
 .ts{position:relative;min-height:calc(100vh - 150px);display:grid;justify-items:center;align-content:start;gap:10px;text-align:center;padding:1vh 0 200px}
@@ -1230,7 +1231,7 @@ function renderFx() {
     <div class="kpis"><div class="kpi ${fl('total')}"><small>에셋 수량</small><b>${now.total.toLocaleString('ko-KR')}개</b>${delta('total')}</div><div class="kpi ${fl('make')}"><small>제작 수량</small><b>${now.make.toLocaleString('ko-KR')}장</b>${delta('make')}</div><div class="kpi ${fl('price')}"><small>월 예상 비용</small><b>${fmtW(now.price)}</b>${delta('price', 1)}</div></div>
     <p class="fxw"><b>${q.short}</b>${QFX[q.id]}</p>${body}
     <p class="fxown">${ownedList().length ? `보유 도구 <b>${esc(ownedList().map(o => o.n).join(', '))}</b>는 0원으로 반영되었습니다.` : '보유 도구가 있는 경우 ‘내 정보’에서 등록하시기 바랍니다.'} <button type="button" class="linkb" data-prof>변경</button></p>
-    ${comm.length ? `<div class="fxc"><small>도구 도감 이용 후기</small>${comm.map(t => { const st = tStar(t), wn = worksOf(t.id).length; return `<button type="button" class="tbtn2" data-tool="${t.id}">${t.name}${st ? ` <span>★${st.toFixed(1)}</span>` : ''} <span>결과물 ${wn}</span></button>`; }).join('')}</div>` : ''}`;
+    ${comm.length ? `<div class="fxc"><small>커뮤니티 이용 후기</small>${comm.map(t => { const st = tStar(t), wn = worksOf(t.id).length; return `<button type="button" class="tbtn2" data-tool="${t.id}">${t.name}${st ? ` <span>★${st.toFixed(1)}</span>` : ''} <span>결과물 ${wn}</span></button>`; }).join('')}</div>` : ''}`;
   paintIcos(el); QPREV = now;
 }
 
@@ -1685,7 +1686,7 @@ function castHTML(R, p) {
   const tool = p.rows.char ? p.rows.char.n : '직접 그리기', cap = { hero: 2, enemy: 8, boss: 3, prop: 4 };
   const groups = SUB.filter(([k]) => S.sub[k] > 0).map(([k, l]) => { const n = S.sub[k], show = Math.min(n, cap[k]); return `<div class="grp ${k}"><div class="row">${Array.from({ length: show }, (_, i) => `<span class="spr" data-k="${k}" data-i="${i}"></span>`).join('')}${n > show ? `<span class="more">+${n - show}</span>` : ''}</div><p class="gl"><b>${l}</b> ${n}종</p></div>`; }).join('');
   const dirs = R.dirsN === 1 ? (R.dirWhy === '3d' ? '3D 모델 1개씩' : '방향 그림 없이 1장씩') : `${R.dirsN}방향씩`;
-  return `<section class="cast" aria-label="이번 견적으로 만들 캐릭터 예시"><div class="cast-h"><h2>제작 대상 캐릭터 예시</h2><button type="button" class="btn2" data-go="reroll">예시 다시 생성</button></div>
+  return `<section class="cast" aria-label="이번 견적으로 만들 캐릭터 예시"><div class="cast-h"><h2>제작 대상 캐릭터 예시</h2></div>
     <div class="stage" id="castStage">${groups}</div>
     <p class="fine">무작위로 생성한 예시 이미지입니다. 실제 캐릭터는 ${/^직접/.test(tool) ? '직접 제작합니다' : esc(tool) + ' 도구로 생성합니다'} · 캐릭터마다 ${dirs}</p></section>`;
 }
@@ -2061,7 +2062,7 @@ function renderHome() {
   stopSeq(); const going = S.lastFlow && FLOW.includes(S.lastFlow);
   HM.items = [
     ...(going ? [['continue', '이어서 진행', `${{ q: '게임 정보', assets: '에셋 구성', score: '견적 정산', receipt: '견적서' }[S.lastFlow]} 단계부터 이어서 진행합니다`]] : []),
-    ['new', '새 견적 작성', '장르, 그림체, 시점, 예산 순서로 견적을 작성합니다'], ...(HOOK.homeItems ? HOOK.homeItems() : []), ['dex', '도구 도감', '도구별 이용 후기와 결과물을 확인합니다'], ['example', '예시 견적 보기', '로그라이크 예시 조건으로 견적 과정을 확인합니다']];
+    ['new', '새 견적 작성', '장르, 그림체, 시점, 예산 순서로 견적을 작성합니다'], ...(HOOK.homeItems ? HOOK.homeItems() : []), ['dex', '커뮤니티', '도구별 이용 후기와 결과물을 확인합니다'], ['games', '내 견적서 확인', HOOK.gamesDesc ? HOOK.gamesDesc() : '저장한 견적서를 다시 확인합니다']];
   HM.i = 0;
   $('#main').innerHTML = `<section class="ts" aria-label="처음 화면">
     <span class="fi a" data-fi="0" aria-hidden="true"></span><span class="fi b" data-fi="1" aria-hidden="true"></span><span class="fi c" data-fi="2" aria-hidden="true"></span><span class="fi d" data-fi="3" aria-hidden="true"></span>
@@ -2303,7 +2304,7 @@ function renderDex() {
   let list = COMM.tools.filter(t => (!grp || tcats(t).some(c => grp.includes(c))) && (!DX.vonly || !t.listed));
   list = list.slice().sort((a, b) => DX.sort === 'star' ? (tStar(b) || 0) - (tStar(a) || 0) : worksOf(b.id).length - worksOf(a.id).length);
   const recent = COMM.works.slice().sort((a, b) => (a.ago ?? 99) - (b.ago ?? 99)).slice(0, 8);
-  $('#main').innerHTML = `<div class="qhead"><div><p class="kick">커뮤니티</p><h1 class="qtitle">도구 도감</h1><p class="qsub">도구 ${COMM.tools.length}종의 이용 후기와 결과물을 모은 페이지입니다. ‘검증 전’ 도구는 가격과 약관을 아직 확인 중이라 견적에 자동으로 넣지 않습니다. 표시된 글과 수치는 예시입니다.</p></div>
+  $('#main').innerHTML = `<div class="qhead"><div><p class="kick">커뮤니티</p><h1 class="qtitle">커뮤니티</h1><p class="qsub">도구 ${COMM.tools.length}종의 이용 후기와 결과물을 모은 페이지입니다. ‘검증 전’ 도구는 가격과 약관을 아직 확인 중이라 견적에 자동으로 넣지 않습니다. 표시된 글과 수치는 예시입니다.</p></div>
       <button type="button" class="btn gold" data-act="upload">결과물 올리기 <span aria-hidden="true">＋</span></button></div>
     <div class="dexbar"><div class="tabs" role="group" aria-label="도구 종류">${Object.entries(GRP).map(([k, [l]]) => `<button type="button" class="tab" data-tab="${k}" aria-pressed="${DX.tab === k}">${l}</button>`).join('')}</div>
       <button type="button" class="tab" data-vonly aria-pressed="${DX.vonly}" title="검증 전 도구는 견적에 자동으로 넣지 않습니다">검증된 도구만</button>
@@ -2332,8 +2333,8 @@ function renderTool() {
   stopSeq(); hidePeek();
   const t = tool(S.toolId); if (!t) return go('dex');
   const all = worksOf(t.id), cats = [...new Set(all.map(w => w.cat))], ws = DX.cat === 'all' ? all : all.filter(w => w.cat === DX.cat), st = tStar(t);
-  $('#main').innerHTML = `<button type="button" class="btn2 back" data-go="dex"><span aria-hidden="true">←</span> 도감으로</button>
-    <div class="toolhead">${toolCard(t, COMM.tools.indexOf(t), true)}<div><p class="kick">도구 도감 · No.${String(COMM.tools.indexOf(t) + 1).padStart(2, '0')}</p><h1>${esc(t.name)}</h1>
+  $('#main').innerHTML = `<button type="button" class="btn2 back" data-go="dex"><span aria-hidden="true">←</span> 커뮤니티로</button>
+    <div class="toolhead">${toolCard(t, COMM.tools.indexOf(t), true)}<div><p class="kick">커뮤니티 · No.${String(COMM.tools.indexOf(t) + 1).padStart(2, '0')}</p><h1>${esc(t.name)}</h1>
       <div class="row"><span class="big-star">${st ? '★ ' + st.toFixed(1) : '평가 없음'}</span><span>평가 ${tRevN(t)}개 · 결과물 ${all.length}개</span><span>${esc(t.price)}${t.bill ? ' · ' + esc(t.bill) : ''}</span></div>
       <div class="row"><button type="button" class="btn gold" data-act="upload" data-for="${t.id}">이 도구 결과물 올리기</button><a class="btn2" href="#revForm" style="display:inline-flex;align-items:center;text-decoration:none">평가 남기기</a></div></div></div>
     ${toolInfo(t)}${HOOK.toolExtra ? HOOK.toolExtra(t) : ''}

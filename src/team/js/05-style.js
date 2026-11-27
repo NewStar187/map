@@ -15,6 +15,8 @@ input[type="email"],input[type="password"]{width:100%;padding:10px 12px;border-r
 .gtop{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 20px;align-items:flex-start}
 .gtop h2{font-family:var(--f-disp);font-size:22px;font-weight:700}
 .gtop p{color:var(--muted);font-size:14px;margin-top:2px}
+.gren{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.gren input{flex:1 1 220px;min-height:44px}
+.gtop h2 .gren-b{font-size:13px;font-family:var(--f-body);font-weight:500;min-height:32px;vertical-align:middle}
 .gsum{display:grid;justify-items:end;gap:2px}.gsum b{font-family:var(--f-disp);font-size:24px;color:var(--gold)}.gsum span{font-size:13px;color:var(--muted)}
 .gtools{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .gtools span{font-size:13px;font-weight:600;padding:3px 9px;border-radius:7px;background:#2a2545;color:#e6e1ff}

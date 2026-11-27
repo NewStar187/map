@@ -96,7 +96,7 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
 
   // 7) 견적 저장 → 서버 games
   await ev(() => { loadExample(); go('receipt'); document.querySelector('#skip').click(); }); await p.waitForTimeout(300);
-  await p.click('[data-go="save"]'); await p.fill('#svName', '서버 견적'); await p.click('#svF button[type=submit]'); await p.waitForTimeout(700);
+  await p.click('[data-go="save"]'); await p.waitForTimeout(600); await p.click('[data-gren]'); await p.fill('.gren input', '서버 견적'); await p.click('.gren button[type=submit]'); await p.waitForTimeout(600);
   d = await db(); r = await ev(() => ({ step: S.step, cloud: !!GAMES[0].cloudId }));
   ok(d.games.length === 1 && d.games[0].name === '서버 견적' && d.games[0].data.snap && d.games[0].quote_kind === 'one' && r.cloud && r.step === 'games', '저장한 견적이 계정(games)에 올라가고 내 견적 화면으로 이동', r);
 
