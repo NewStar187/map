@@ -1,5 +1,5 @@
 const {chromium}=require('playwright');
-const F='file://'+require('path').resolve(__dirname,'../dist/index.test.html');
+const F='file://'+require('path').resolve(__dirname,'../dist/classic.test.html');
 const W=+(process.argv[2]||1440), H=+(process.argv[3]||900), TAG=process.argv[4]||'d';
 (async()=>{const b=await chromium.launch();const errs=[];const log=(...a)=>console.log(...a);
 const p=await (await b.newContext({viewport:{width:W,height:H}})).newPage();p.setDefaultTimeout(3000);

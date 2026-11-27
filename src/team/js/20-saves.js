@@ -1,0 +1,126 @@
+/* ============================== 견적 저장 · 내 견적 ==============================
+   서버 없이도 이 브라우저(localStorage)에 저장한다. 로그인하면 계정(games 표)에 저장하고,
+   로그인 전에 저장한 견적은 로그인할 때 계정으로 옮긴다. */
+const GAMES = (() => { try { const v = JSON.parse(localStorage.getItem('map.games') || '[]'); return Array.isArray(v) ? v.filter(g => g && g.id && g.snap) : []; } catch (e) { return []; } })();
+let GNEW = null;
+function saveLocalGames() { try { localStorage.setItem('map.games', JSON.stringify(GAMES.filter(g => !g.cloudId))); } catch (e) {} }
+/* 지금 견적 조건 전체(직접 만든 장르 포함) */
+function flowSnap() {
+  return { ans: JSON.parse(JSON.stringify(S.ans)), cnt: S.cnt ? Object.assign({}, S.cnt) : null, cntFor: S.cntFor, sub: S.sub ? JSON.parse(JSON.stringify(S.sub)) : null, focus: S.focus.slice(), swap: Object.assign({}, S.swap || {}),
+    genres: QG('genre').opts.filter(o => /^c-/.test(o[0]) && S.ans.genre.includes(o[0])).map(o => ({ id: o[0], label: o[1], desc: o[2], gen: GEN[o[0]], basis: GBASIS[o[0]] })) };
+}
+function flowLoad(f) {
+  resetFlow();
+  const remap = {};
+  (f.genres || []).forEach(g => {
+    const ex = QG('genre').opts.find(o => o[1] === g.label);
+    if (ex) { remap[g.id] = ex[0]; return; }
+    const id = 'c-' + (++CG); QG('genre').opts.push([id, g.label, g.desc || '직접 만든 장르']); GEN[id] = Object.assign({}, g.gen || {}); if (g.basis) GBASIS[id] = g.basis; remap[g.id] = id;
+  });
+  S.ans = JSON.parse(JSON.stringify(f.ans || S.ans));
+  S.ans.genre = S.ans.genre.map(id => remap[id] || id).filter(id => QG('genre').opts.some(o => o[0] === id));
+  ['style', 'view', 'budget'].forEach(k => { S.ans[k] = (S.ans[k] || []).filter(id => QG(k).opts.some(o => o[0] === id)); });
+  if (f.cnt) { S.cnt = Object.assign({}, f.cnt); S.cntFor = S.ans.genre.join(','); S.sub = f.sub ? JSON.parse(JSON.stringify(f.sub)) : split(S.cnt.char); }
+  S.focus = (f.focus || []).slice(); S.swap = Object.assign({}, f.swap || {});
+  ensureCounts();
+}
+/* 목록 카드에 보일 요약 */
+function quoteSummary() {
+  const R = compute(), p = R.plan;
+  return { price: p.price, once: p.once || 0, B: R.B, guess: R.guess, assets: R.assetTotal, make: R.make,
+    tools: p.groups.filter(g => g.paid || g.own).map(g => g.n), rows: Object.fromEntries(R.assets.map(x => [x.id, p.rows[x.id].n])),
+    game: ['genre', 'style', 'view'].map(id => S.ans[id].length ? S.ans[id].map(x => labelOf(id, x)).join('·') : null).filter(Boolean).join(' / ') || '조건 없음' };
+}
+function gameName() { const g = S.ans.genre.map(id => labelOf('genre', id)); return ((g.length ? g.join('·') : '이름 없는 게임') + ' 견적').slice(0, 30); }
+
+/* 저장 창 */
+HOOK.save = () => {
+  ensureCounts(); const sum = quoteSummary();
+  $('#mdIn').innerHTML = `<div class="md-h"><div><p class="kick">견적 저장</p><h2 id="mdT">견적서 저장</h2><p class="qsub" style="margin-top:4px">${signedIn() ? '내 계정에 저장됩니다.' : CLOUD.on ? '지금은 이 브라우저에 저장됩니다. 로그인하면 계정으로 옮겨집니다.' : '이 브라우저에 저장됩니다.'}</p></div><button type="button" class="x" data-act="close" aria-label="닫기">×</button></div>
+    <form id="svF" class="md-in" style="padding:0" novalidate>
+      <label class="f" for="svName">견적 이름<input type="text" id="svName" maxlength="30" value="${esc(gameName())}"></label>
+      <p class="qsub">${esc(sum.game)} · 에셋 ${sum.assets}개 · 월 ${fmtW(sum.price)}${sum.once ? ` · 한 번 구매 ${fmtW(sum.once)}` : ''}</p>
+      <p class="err" id="svErr" role="alert"></p>
+      <div class="acts" style="display:flex;flex-wrap:wrap;gap:10px"><button type="submit" class="btn gold">저장</button>${CLOUD.on && !signedIn() ? '<button type="button" class="btn2" data-acct="in">로그인 후 저장</button>' : ''}</div></form>`;
+  const md = $('#md'); delete md.dataset.work; if (!md.open) md.showModal(); setTimeout(() => { const n = $('#svName'); if (n) { n.focus(); n.select(); } }, 30);
+};
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'svF') return; e.preventDefault();
+  const name = $('#svName').value.trim(); if (!name) { $('#svErr').textContent = '견적 이름을 입력하십시오.'; return; }
+  const g = { id: 'g' + Date.now().toString(36), name: name.slice(0, 30), at: new Date().toISOString(), snap: flowSnap(), sum: quoteSummary() };
+  GAMES.unshift(g); GNEW = g.id; saveLocalGames();
+  if (signedIn()) pushGame(g);
+  $('#md').close(); toast('견적이 저장되었습니다.'); go('games');
+});
+
+/* 서버: 내 견적 */
+function gameRow(g) {
+  return { id: g.cloudId, user_id: CLOUD.user.id, name: g.name, quote_kind: 'one', setup: g.snap.ans, picks: g.sum.rows || {}, qty: g.snap.cnt || {}, data: { v: 'team1', id: g.id, name: g.name, at: g.at, snap: g.snap, sum: g.sum, repo: g.repo || null } };
+}
+function pushGame(g) {
+  if (!signedIn()) return Promise.resolve();
+  if (!g.cloudId) g.cloudId = uuid4();
+  saveLocalGames();
+  return CLOUD.sb.from('games').upsert(gameRow(g)).then(r => { if (r.error) { cloudErr(r.error, '견적을 계정에 저장하지'); } });
+}
+function loadGames() {
+  return CLOUD.sb.from('games').select('id,name,data,updated_at').order('updated_at', { ascending: false }).then(r => {
+    if (r.error) throw r.error;
+    const mine = (r.data || []).filter(x => x.data && x.data.snap).map(x => Object.assign({}, x.data, { cloudId: x.id, name: x.name || x.data.name }));
+    const local = GAMES.filter(g => !g.cloudId);
+    GAMES.length = 0; mine.forEach(g => GAMES.push(g));
+    local.forEach(g => { GAMES.unshift(g); pushGame(g); });
+    if (local.length) toast(`로그인 전에 저장한 견적 ${local.length}개를 계정으로 옮겼습니다.`);
+    saveLocalGames();
+  });
+}
+CLOUD.after.push(kind => {
+  if (kind === 'in') loadGames().then(() => { if (S.step === 'games') VIEWS.games(); if (S.step === 'home') renderHome(); }).catch(e => cloudErr(e, '저장한 견적을 불러오지'));
+  else { for (let i = GAMES.length - 1; i >= 0; i--) if (GAMES[i].cloudId) GAMES.splice(i, 1); }
+});
+function deleteGame(g) {
+  const i = GAMES.indexOf(g); if (i < 0) return; GAMES.splice(i, 1); saveLocalGames();
+  if (g.cloudId && signedIn()) CLOUD.sb.from('games').delete().eq('id', g.cloudId).then(r => { if (r.error) cloudErr(r.error, '견적을 지우지'); });
+}
+
+/* 처음 화면 메뉴와 내 견적 화면 */
+HOOK.homeItems = () => {
+  const out = [];
+  if (GAMES.length) out.push(['games', `내 견적 ${GAMES.length}개`, '저장한 견적서를 다시 열거나 GitHub 저장소의 진행 상황과 비교합니다']);
+  return out;
+};
+const dateTxt = iso => { const d = new Date(iso); return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`; };
+VIEWS.games = () => {
+  hidePeek();
+  const card = g => `<article class="gcard ${g.id === GNEW ? 'new' : ''}" data-gid="${esc(g.id)}">
+      <div class="gtop"><div><h2>${esc(g.name)}</h2><p>${esc(g.sum.game)} · ${dateTxt(g.at)}${g.cloudId ? ' · 계정에 저장됨' : ' · 이 브라우저'}</p></div>
+        <div class="gsum"><b>월 ${fmtW(g.sum.price)}</b>${g.sum.once ? `<span>한 번 구매 ${fmtW(g.sum.once)}</span>` : ''}</div></div>
+      <p class="gtools">${g.sum.tools.length ? g.sum.tools.map(n => `<span>${esc(n)}</span>`).join('') : '<span>무료·직접 제작</span>'}<em>에셋 ${g.sum.assets}개 · 총 제작 ${g.sum.make}장</em></p>
+      ${HOOK.gameExtra ? HOOK.gameExtra(g) : ''}
+      <div class="gacts"><button type="button" class="btn2" data-gopen="${esc(g.id)}">견적서 열기</button><button type="button" class="ghost" data-gdel="${esc(g.id)}">삭제</button></div></article>`;
+  $('#main').innerHTML = `<div class="qhead"><div><p class="kick">내 견적</p><h1 class="qtitle">내 견적</h1><p class="qsub">${GAMES.length ? '저장한 견적서입니다. 열면 저장할 때의 조건으로 견적을 다시 계산합니다(가격은 지금 기준).' : '저장한 견적이 없습니다. 견적서 화면에서 ‘견적 저장’을 누르면 여기에 표시됩니다.'}${CLOUD.on && !signedIn() ? ' 로그인하면 계정에 보관됩니다.' : ''}</p></div>
+    <button type="button" class="btn gold" data-go="new">새 견적 작성</button></div>
+    <div class="glist">${GAMES.map(card).join('')}</div>`;
+  nav(''); hud();
+  if (GNEW) { const el = document.querySelector('.gcard.new'); if (el) el.scrollIntoView({ block: 'nearest' }); setTimeout(() => { GNEW = null; }, 2400); }
+};
+document.addEventListener('click', e => {
+  const o = e.target.closest('[data-gopen]'), d = e.target.closest('[data-gdel]');
+  if (o) { const g = GAMES.find(x => x.id === o.dataset.gopen); if (!g) return; flowLoad(g.snap); S.lastFlow = 'receipt'; go('receipt'); return; }
+  if (d) {
+    const g = GAMES.find(x => x.id === d.dataset.gdel); if (!g) return;
+    if (d.dataset.arm !== '1') { d.dataset.arm = '1'; d.textContent = '한 번 더 누르면 삭제'; setTimeout(() => { if (d.isConnected) { d.dataset.arm = ''; d.textContent = '삭제'; } }, 3000); return; }
+    deleteGame(g); toast('견적이 삭제되었습니다.'); VIEWS.games();
+  }
+});
+
+/* Google 로그인으로 다른 주소에 다녀오는 동안 작성 중이던 견적을 잃지 않게 잠시 보관한다 */
+function stashFlow() { try { sessionStorage.setItem('map.resume', JSON.stringify({ step: S.step, qi: S.qi, toolId: S.toolId, snap: flowSnap() })); } catch (e) {} }
+function resumeFlow() {
+  let r = null; try { r = JSON.parse(sessionStorage.getItem('map.resume') || 'null'); sessionStorage.removeItem('map.resume'); } catch (e) {}
+  if (!r || !r.snap) return false;
+  flowLoad(r.snap); S.qi = Math.min(+r.qi || 0, QS.length - 1); S.toolId = r.toolId || null;
+  const step = ['q', 'assets', 'score', 'receipt', 'dex', 'tool', 'games', 'news'].includes(r.step) ? r.step : 'home';
+  if (FLOW.includes(step)) S.lastFlow = step;
+  return step;
+}

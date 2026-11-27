@@ -128,3 +128,29 @@ test('서버에서 추가한 도구: 목록만이면 선택지에만 나오고, 
   assert.equal(e.registerExtTool({ id: 'pixellab', name: '바뀐 이름', ai: true }, [], []), false);
   assert.equal(e.TOOLS.pixellab.name, 'PixelLab');
 });
+
+test('추가 도구 데이터(2·3차): 모든 도구가 맡은 에셋 줄에 선택지로 나오고, 자동 추천에는 들어가지 않는다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const all = [];
+  for (const f of ['tools-extra.json', 'tools-more.json']) all.push(...JSON.parse(readFileSync(new URL('../data/' + f, import.meta.url), 'utf8')).tools);
+  // 데이터베이스에서 읽어 오는 모양으로 바꿔 등록한다
+  for (const t of all) {
+    const plans = t.plans.map((p) => ({ plan_key: p.key, name: p.name, usd_month: p.usd_month, usd_once: p.usd_once, rights: p.rights, price_estimated: p.estimated, note: p.note, is_default: p.default }));
+    assert.equal(e.registerExtTool(Object.assign({}, t, { status: 'listed' }), plans, t.caps), true, t.id + ' 등록');
+  }
+  const styleOf = (cls) => Object.keys(e.STYLES).find((k) => !cls || cls.includes(e.STYLES[k].cls));
+  const missing = [];
+  for (const t of JSON.parse(readFileSync(new URL('../data/tools-more.json', import.meta.url), 'utf8')).tools) {
+    for (const c of t.caps) {
+      const k = styleOf(c.cls);
+      const q = quotes((st) => { st.budget = 100000; st.styles = [k]; st.style = k; });
+      const rows = q.rows.filter((r) => r.cat === c.cat);
+      if (!rows.length) continue;   // 기본 장르 구성에 없는 에셋 갈래는 건너뛴다
+      if (!rows.some((r) => r.opts.some((o) => o.t === t.id && o.noAuto))) missing.push(t.id + ':' + c.cat);
+      for (const s of e.STRATS) assert.ok(!Object.values(q.out[s].picks).includes(t.id), s + ': 목록만 도구 ' + t.id + '를 자동으로 고르면 안 됨');
+    }
+  }
+  assert.deepEqual(missing, [], '선택지에 나오지 않은 도구');
+  // 모든 그림체에서 추가 도구가 섞여도 오류 없이 견적이 나온다
+  for (const k of Object.keys(e.STYLES)) { const q = quotes((st) => { st.styles = [k]; st.style = k; }); for (const s of e.STRATS) assert.ok(q.out[s].c); }
+});

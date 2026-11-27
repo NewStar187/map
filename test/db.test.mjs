@@ -8,7 +8,7 @@ const db = new PGlite();
 // Supabase가 미리 만들어 두는 것들의 최소 흉내: auth.users, auth.uid(), 역할 anon/authenticated
 await db.exec(`
   create schema auth;
-  create table auth.users (id uuid primary key default gen_random_uuid(), raw_user_meta_data jsonb default '{}');
+  create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}');
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   create role anon nologin; create role authenticated nologin;
   grant usage on schema public, auth to anon, authenticated;
@@ -130,4 +130,71 @@ test('추가 도구 SQL은 오류 없이 들어가고, 두 번 실행해도 같�
   const r = await db.query(`select (select count(*) from tools where status = 'listed' and id <> 'newtool') as tools, (select count(*) from tool_caps where tool_id <> 'newtool') as caps, (select count(*) from tool_plans p join tools t on t.id = p.tool_id where t.status = 'listed' and p.is_default) as defaults`);
   assert.equal(Number(r.rows[0].tools), 21); assert.equal(Number(r.rows[0].defaults), 21);
   assert.ok(Number(r.rows[0].caps) >= 40);
+});
+
+test('3차 추가 도구 SQL은 오류 없이 들어가고, 두 번 실행해도 같으며, 검증됨으로 바꾼 상태를 되돌리지 않는다', async () => {
+  const sql = readFileSync(new URL('../supabase/migrations-005-more-tools.sql', import.meta.url), 'utf8');
+  const ids = JSON.parse(readFileSync(new URL('../data/tools-more.json', import.meta.url), 'utf8')).tools.map((t) => t.id);
+  await db.exec('reset role;'); await db.exec(sql);
+  await db.exec(`update tools set status = 'verified' where id = 'mixamo'`);
+  await db.exec(sql);
+  const r = await db.query(`select count(*) as n, count(*) filter (where status = 'verified') as v from tools where id = any($1)`, [ids]);
+  assert.equal(Number(r.rows[0].n), 22); assert.equal(Number(r.rows[0].v), 1);
+  const d = await db.query(`select count(*) as n from tool_plans where tool_id = any($1) and is_default`, [ids]);
+  assert.equal(Number(d.rows[0].n), 22);
+  const c = await db.query(`select count(*) as n from tool_caps where tool_id = any($1)`, [ids]);
+  assert.ok(Number(c.rows[0].n) >= 30);
+  // 손님(로그인 안 한 사용자)도 도구와 담당 에셋을 읽을 수 있다
+  await db.exec('set role anon;');
+  assert.ok((await db.query(`select id from tools where id = 'trellis'`)).rows.length === 1);
+  assert.ok((await db.query(`select cat from tool_caps where tool_id = 'ludo'`)).rows.length >= 4);
+  await db.exec('reset role;');
+});
+
+test('새 화면 연결 SQL(006): Google 닉네임, 보유 도구, 소식, 저장소 연결', async () => {
+  const sql = readFileSync(new URL('../supabase/migrations-006-team-ui.sql', import.meta.url), 'utf8');
+  await db.exec('reset role;'); await db.exec(sql); await db.exec(sql); // 두 번 실행해도 된다
+  // Google 가입: full_name 이 닉네임이 되고 토큰 30개
+  const g = (await db.query(`insert into auth.users(email, raw_user_meta_data) values ('gamer@gmail.com', '{"full_name":"김구글 개발자","avatar_url":"x"}') returning id`)).rows[0].id;
+  const p = (await db.query(`select nickname, tokens, owned_tools from profiles where id = $1`, [g])).rows[0];
+  assert.equal(p.nickname, '김구글 개발자'); assert.equal(p.tokens, 30); assert.deepEqual(p.owned_tools, []);
+  // 이름이 없으면 메일 앞부분
+  const m = (await db.query(`insert into auth.users(email) values ('nameless@example.com') returning id`)).rows[0].id;
+  assert.equal((await db.query(`select nickname from profiles where id = $1`, [m])).rows[0].nickname, 'nameless');
+  // 보유 도구는 본인이 고칠 수 있지만 토큰은 여전히 못 고친다
+  await as(g, `update profiles set owned_tools = '{pixellab,meshy}', owned_custom = '[{"name":"Leonardo","cov":["char"]}]' where id = $1`, [g]);
+  assert.deepEqual((await db.query(`select owned_tools from profiles where id = $1`, [g])).rows[0].owned_tools, ['pixellab', 'meshy']);
+  await assert.rejects(as(g, `update profiles set tokens = 999 where id = $1`, [g]));
+  await assert.rejects(as(g, `update profiles set owned_custom = '{"not":"array"}' where id = $1`, [g]));
+  // 남의 보유 도구는 못 고친다(행이 안 바뀜)
+  await as(bob, `update profiles set owned_tools = '{hack}' where id = $1`, [g]);
+  assert.deepEqual((await db.query(`select owned_tools from profiles where id = $1`, [g])).rows[0].owned_tools, ['pixellab', 'meshy']);
+  // 소식: 누구나 읽고, 쓰기는 운영자만(수집 함수는 서버 키로 넣는다)
+  const n0 = Number((await db.query(`select count(*) as n from news_sources`)).rows[0].n);
+  assert.ok(n0 >= 8, '처음 수집할 곳이 들어 있다');
+  await db.query(`insert into news_items(tool_id, title, url, kind) values ('aseprite', 'Aseprite v1.3.10', 'https://github.com/aseprite/aseprite/releases/tag/v1.3.10', 'release')`);
+  await assert.rejects(db.query(`insert into news_items(tool_id, title, url) values ('aseprite', '같은 주소', 'https://github.com/aseprite/aseprite/releases/tag/v1.3.10')`));
+  assert.equal((await as(null, `select title from news_items`)).rows.length, 1);
+  await assert.rejects(as(bob, `insert into news_items(tool_id, title, url) values ('suno', '가짜 소식', 'https://evil.example')`));
+  await assert.rejects(as(bob, `insert into news_sources(tool_id, url) values ('suno', 'https://evil.example/feed')`));
+  await db.query(`update news_items set hidden = true`);
+  assert.equal((await as(null, `select title from news_items`)).rows.length, 0, '숨긴 소식은 보이지 않는다');
+  // 저장소 연결: 내 견적에만, 나만 본다
+  const game = (await as(g, `insert into games(user_id, name, quote_kind, setup, picks, qty) values ($1, '구글 견적', 'one', '{}', '{}', '{}') returning id`, [g])).rows[0].id;
+  await as(g, `insert into game_repos(game_id, user_id, owner, repo, branch, scan) values ($1, $2, 'me', 'game', 'main', '{"char":2}')`, [game, g]);
+  assert.equal((await as(g, `select repo from game_repos`)).rows.length, 1);
+  assert.equal((await as(bob, `select repo from game_repos`)).rows.length, 0);
+  await assert.rejects(as(bob, `insert into game_repos(game_id, user_id, owner, repo) values ($1, $2, 'x', 'y')`, [game, bob]));
+  await assert.rejects(as(g, `update game_repos set owner = 'bad owner!' where game_id = $1`, [game]));
+});
+
+test('도구 재확인 SQL(007)은 오류 없이 들어가고, 두 번 실행해도 같으며, 상태는 바꾸지 않는다', async () => {
+  const sql = readFileSync(new URL('../supabase/migrations-007-tool-check.sql', import.meta.url), 'utf8');
+  await db.exec('reset role;');
+  const before = (await db.query(`select count(*) filter (where status = 'verified') as v from tools`)).rows[0].v;
+  await db.exec(sql); await db.exec(sql);
+  const t = (await db.query(`select usd_month, rights, price_estimated from tool_plans where tool_id = 'tripo' and plan_key = 'pro'`)).rows[0];
+  assert.equal(Number(t.usd_month), 19.9); assert.equal(t.rights, 'ok'); assert.equal(t.price_estimated, false);
+  assert.equal((await db.query(`select rights from tool_plans where tool_id = 'gameicons'`)).rows[0].rights, 'attr');
+  assert.equal((await db.query(`select count(*) filter (where status = 'verified') as v from tools`)).rows[0].v, before);
 });

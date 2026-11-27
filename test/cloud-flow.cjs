@@ -9,7 +9,7 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
   let fail = 0; const ok = (c, m) => { console.log((c ? 'ok  ' : 'FAIL') + ' ' + m); if (!c) fail++; };
   const db = () => p.evaluate(() => window.__mockdb);
   const W1 = '33333333-3333-4333-8333-333333333333';
-  await p.goto('file://' + path.resolve(__dirname, '../dist/index.cloud.test.html')); await p.waitForTimeout(800);
+  await p.goto('file://' + path.resolve(__dirname, '../dist/classic.cloud.test.html')); await p.waitForTimeout(800);
 
   // 로그인
   await p.click('.acct [data-act=auth-open]'); await p.fill('#auEmail', 'tester@example.com'); await p.fill('#auPw', 'wrong'); await p.click('#auF button[type=submit]'); await p.waitForTimeout(300);

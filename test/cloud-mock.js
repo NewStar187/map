@@ -13,6 +13,7 @@
     uploads: [], calls: []
   };
   if (window.__mockAdmin) db.profiles[0].is_admin = true;
+  if (window.__mockExtra) window.__mockExtra(db); // 새 화면 검사가 표를 더 넣는다
   var session = null, listeners = [];
   function rows(t) { return db[t] || (db[t] = []); }
   function counts() { return db.works.filter(function (w) { return w.status === 'visible'; }).map(function (w) { var v = db.work_votes.filter(function (x) { return x.work_id === w.id; }); return { work_id: w.id, helpful: v.filter(function (x) { return x.helpful; }).length, same: v.filter(function (x) { return x.verdict === 'same'; }).length, diff: v.filter(function (x) { return x.verdict === 'diff'; }).length, comments: db.comments.filter(function (c) { return c.work_id === w.id; }).length }; }); }
@@ -84,6 +85,7 @@
           getSession: function () { return Promise.resolve({ data: { session: session } }); },
           onAuthStateChange: function (f) { listeners.push(f); return { data: { subscription: { unsubscribe: function () {} } } }; },
           signInWithPassword: function (c) { if (c.password !== 'right-password') return Promise.resolve({ data: {}, error: { message: 'Invalid login credentials' } }); session = { user: { id: ME, email: c.email } }; setTimeout(function () { emit('SIGNED_IN'); }, 0); return Promise.resolve({ data: { session: session }, error: null }); },
+          signInWithOAuth: function (o) { db.calls.push('oauth:' + (o && o.provider)); db.oauth = o; return Promise.resolve({ data: {}, error: null }); },
           signUp: function () { return Promise.resolve({ data: { session: null }, error: null }); },
           signOut: function () { session = null; setTimeout(function () { emit('SIGNED_OUT'); }, 0); return Promise.resolve({ error: null }); }
         },

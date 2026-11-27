@@ -1,50 +1,49 @@
 # MAP (My Asset Preset)
 
-인디 게임 개발자가 에셋마다 어떤 도구를 쓸지 견적을 받아 비교하는 서비스다.
+인디 게임 개발자가 게임 정보와 에셋을 고르면, 필요한 AI 도구 조합과 월 비용을 견적서로 안내하는 서비스다.
 
 ## 폴더
 
 | 위치 | 내용 |
 |---|---|
-| `src/js/` | 화면과 견적 엔진. 파일 이름 순서대로 하나의 스크립트로 묶인다 |
-| `src/style.css`, `src/shell-*.html` | 스타일과 페이지 뼈대 |
-| `build.mjs` | `dist/index.html`, `dist/admin.html`을 만든다 |
-| `data/` | 도구 기준 데이터와 기준 프롬프트(사람이 고치는 원본) |
-| `supabase/` | 데이터베이스 구조, 시작 데이터, 저장소 설정, AI 도우미 서버 함수 |
+| `src/team/index.html` | 새 화면(팀 카드 화면). 게임 → 에셋 → 견적 3단계, 도구 도감, 내 정보 |
+| `src/team/js/` | 새 화면의 연결 코드. 화면 스크립트 안쪽에 이름 순서대로 들어간다 |
+| `src/js/`, `src/style.css`, `src/shell-*.html` | 이전 화면(classic)과 견적 엔진 |
+| `build.mjs`, `tools-pool.mjs` | `dist/index.html`(새 화면), `dist/classic.html`(이전 화면), `dist/admin.html`(운영 화면)을 만든다 |
+| `data/` | 도구 기준 데이터(기본 15개, 추가 21개, 추가 22개)와 기준 프롬프트 |
+| `supabase/` | 데이터베이스 구조와 변경 SQL, 저장소 설정, Edge Function(`assistant`, `collect-news`) |
 | `admin/` | 운영 화면(가격·약관 확인, 변경 소식 등록, 결과물 검토) |
 | `test/` | 자동 검사 |
-| `docs/` | 직접 하실 일, 가격·약관 확인 목록, 기준 프롬프트 |
+| `docs/` | 직접 하실 일, 가격·약관 확인 목록, 검증 전 도구 확인 결과, 기준 프롬프트 |
+
+## 새 화면의 연결 코드
+
+| 파일 | 내용 |
+|---|---|
+| `05-style.js` | 연결 코드가 쓰는 화면 요소의 모양 |
+| `10-cloud.js` | Supabase 연결: 도구 목록, 로그인(Google·이메일), 토큰, 보유 도구 저장, 도구 평가, 결과물 열기·평가·댓글·올리기 |
+| `20-saves.js` | 견적 저장과 '내 견적' 화면. 서버 없이 브라우저에 저장하고, 로그인하면 계정으로 옮긴다 |
+| `30-ai.js` | AI 도우미를 `assistant` 함수에 연결. 실패하면 간단 모드 |
+| `40-news.js` | 도구 소식 화면과 도구 페이지의 소식 칸 |
+| `50-repo.js` | 저장한 견적에 공개 GitHub 저장소를 연결해 에셋 종류별 파일 수를 센다 |
+
+화면 코드(`src/team/index.html`)에는 `HOOK`, `VIEWS`, `TOKR` 연결 지점만 있고, 서버와 주고받는 일은 모두 연결 코드가 한다. 서버 설정이 없으면 연결 지점이 비어 있어 시안처럼 동작한다. 화면을 고칠 때는 이 파일을 직접 고친다. 도구 목록(`POOL`)은 빌드할 때 `data/*.json`에서 채워지므로 화면 파일에는 `/*__POOL__*/` 자리만 둔다.
 
 ## 명령
 
 ```
-npm install              # 검사에 쓰는 도구 설치
-node build.mjs           # dist/index.html 만들기
-npm test                 # 견적 엔진 검사 + 데이터베이스 규칙 검사
-node test/ui-smoke.cjs 1440 900 d   # 화면 전체 흐름 검사(Playwright 필요)
-node test/ai-assist.cjs  # AI 도우미 연결 검사(가짜 서버 사용)
-node tools-seed.mjs      # data/*.json → supabase/seed.sql
+npm install                 # 검사에 쓰는 도구 설치
+node build.mjs              # dist 만들기(환경 변수 SUPABASE_URL·SUPABASE_ANON_KEY 또는 config.json 을 읽는다)
+npm test                    # 견적 엔진, 데이터베이스 규칙(PGlite), 소식 피드 읽기 검사
+npm run test:team           # 새 화면 흐름 검사(서버 없이 + 가짜 서버). Playwright 필요
+npm run test:ui             # 새 화면 + 이전 화면 전체 검사
+node tools-pool.mjs pool.json   # 새 화면에 들어가는 도구 목록만 따로 보기
 ```
 
-## 소스 파일
-
-| 파일 | 내용 |
-|---|---|
-| `01-data.js` | 도구, 요금제, 장르, 그림체 같은 기준 데이터 |
-| `02-sample-data.js` | 커뮤니티 예시 데이터 |
-| `03-state.js`, `04-util.js` | 화면 상태와 공통 함수 |
-| `05-engine.js` | 견적 엔진: 에셋 줄 만들기, 비용 계산, 견적 세 가지 고르기 |
-| `07-game-calc.js` | 작업 기록과 스토어 AI 고지문 계산 |
-| `08`~`10`, `13`~`15`, `17` | 화면(홈, 커뮤니티, 새 견적, 견적 비교, 저장한 게임) |
-| `11-chat-edit.js`, `16-chat-request.js` | 말로 고치기(규칙 해석) |
-| `16b-ai-assist.js` | AI 도우미 연결. 설정이 없으면 동작하지 않는다 |
-| `18`~`20`, `99-boot.js` | 창, 그리기, 이벤트, 시작 |
-
-파일들은 한 함수 범위 안에서 이어 붙으므로 다른 파일의 함수를 그대로 부를 수 있다. 대신 같은 이름을 두 번 선언하지 않도록 주의한다.
+이전 화면의 서버 연결 검사(`test/cloud-flow.cjs`)는 `config.json`에 `supabaseUrl`이 있어야 한다. 검사용 값(`https://example.supabase.co`)을 넣고 돌린 뒤 지운다.
 
 ## 지금 상태
 
-- 서버 없이도 `dist/index.html` 하나로 시안처럼 동작한다. 데이터는 브라우저 안에 저장된다.
-- 데이터베이스 구조와 토큰 규칙은 내장 Postgres로 검사했다. 실제 Supabase 프로젝트에서는 아직 실행해 보지 않았다.
-- 화면의 저장·커뮤니티 기능은 아직 서버에 연결되어 있지 않다. Supabase 프로젝트가 생기면 연결한다.
-- AI 도우미는 화면 쪽 연결과 서버 함수 코드가 있고, 가짜 서버로 검사했다. 실제 AI 호출은 키를 넣은 뒤 확인한다.
+- 서버 설정 없이도 `dist/index.html` 하나로 시안처럼 동작한다. 견적 저장과 보유 도구는 브라우저에 저장된다.
+- 서버 연결 코드는 가짜 Supabase·가짜 AI 함수·가짜 GitHub API로 검사했고, 데이터베이스 규칙은 내장 Postgres로 검사했다. 실제 프로젝트에서의 확인 순서는 `docs/직접-하실-일.md`에 있다.
+- 도구 58개 중 검증됨은 15개다. 나머지는 견적서의 '다른 선택지'에서 직접 고를 때만 견적에 들어간다.

@@ -22,8 +22,8 @@ const COMMANDS_RESULTS = ['적 3종 더 있어', '효과음 30개', '월 1만 �
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const url = 'http://127.0.0.1:' + srv.address().port + '/assistant';
-  const html = fs.readFileSync(path.resolve(__dirname, '../dist/index.test.html'), 'utf8').replace('window.MAP_CONFIG={}', 'window.MAP_CONFIG=' + JSON.stringify({ assistUrl: url }));
-  const tmp = path.resolve(__dirname, '../dist/index.ai-test.html'); fs.writeFileSync(tmp, html);
+  const html = fs.readFileSync(path.resolve(__dirname, '../dist/classic.test.html'), 'utf8').replace('window.MAP_CONFIG={}', 'window.MAP_CONFIG=' + JSON.stringify({ assistUrl: url }));
+  const tmp = path.resolve(__dirname, '../dist/classic.ai-test.html'); fs.writeFileSync(tmp, html);
   const b = await chromium.launch(), p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); p.setDefaultTimeout(4000);
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   let fail = 0; const ok = (c, m) => { console.log((c ? 'ok  ' : 'FAIL') + ' ' + m); if (!c) fail++; };

@@ -1,0 +1,55 @@
+const { chromium } = require('playwright');
+const path = require('path');
+// 새 화면(팀 카드 화면) 흐름 검사: 서버 없이(dist/index.test.html). 사용: node test/team-ui.cjs [가로] [세로] [이름표]
+const F = 'file://' + path.resolve(__dirname, '../dist/index.test.html'), W = +(process.argv[2] || 1440), H = +(process.argv[3] || 900), TAG = 'team-' + (process.argv[4] || 'd');
+const OUT = path.resolve(__dirname, 'shots'); require('fs').mkdirSync(OUT, { recursive: true });
+(async () => {
+  const b = await chromium.launch(); const errs = [];
+  const p = await (await b.newContext({ viewport: { width: W, height: H } })).newPage(); p.setDefaultTimeout(4000);
+  p.on('pageerror', e => errs.push(e.message + ' @ ' + (e.stack || '').split('\n').slice(1, 3).join(' | ')));
+  p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_|fonts/.test(m.text())) errs.push('console: ' + m.text()); });
+  let n = 0; const shot = async (nm, full) => { n++; await p.screenshot({ path: `${OUT}/${TAG}-${String(n).padStart(2, '0')}-${nm}.png`, fullPage: !!full }); };
+  const step = async (nm, f) => { const e0 = errs.length; try { const r = await f(); await p.waitForTimeout(100); console.log(errs.length > e0 ? 'ERR' : 'ok', nm, r !== undefined ? JSON.stringify(r).slice(0, 600) : '', errs.slice(e0).join(' || ').slice(0, 400)); } catch (e) { console.log('FAIL', nm, e.message.split('\n')[0]); } };
+  const ev = f => p.evaluate(f);
+  const receipt = async () => { await ev(() => { go('receipt'); document.querySelector('#skip').click(); }); await p.waitForTimeout(150); };
+  const rows = () => ev(() => [...document.querySelectorAll('.rcp .rl')[0].querySelectorAll('li')].map(l => l.innerText.replace(/\s+/g, ' ')));
+  await p.addInitScript(() => { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} });
+  await p.goto(F); await p.waitForTimeout(500);
+  await p.evaluate(() => __t.ev('Object.assign(window, { POOL, COMM, PF, S, compute, go, loadExample, openProfile, openUpload, tool, ro, $, poolT, GAMES, VIEWS, HOOK, flowLoad, classifyPath, countFiles, parseRepo })'));
+  await step('load', () => ev(() => ({ pool: POOL.length, comm: COMM.tools.length, listed: COMM.tools.filter(t => t.listed).length, ase: tool('aseprite').price })));
+  await step('example receipt', async () => { await ev(() => { localStorage.clear(); PF.own = []; PF.custom = []; loadExample(); }); await receipt(); await shot('receipt', true);
+    return { rows: await rows(), sum: await ev(() => $('#sumB').textContent), alts: await ev(() => Object.fromEntries(Object.entries(compute().alts).map(([k, v]) => [k, v.length]))) }; });
+  await step('alts char list', () => ev(() => compute().alts.char.map(a => a.n + (a.st === 'l' ? '*' : '') + ':' + a.m)));
+  await step('swap char → ludo (검증 전)', async () => { await p.click('[data-alt="char"] summary'); await p.click('[data-swap="char"][data-to="ludo"]'); await p.waitForTimeout(200); await shot('swap-ludo', true);
+    return { rows: await rows(), sum: await ev(() => $('#sumB').textContent), lim: await ev(() => document.querySelector('.rcp .lim span').innerText), open: await ev(() => document.querySelector('[data-alt="char"]').open), tips: await ev(() => [...document.querySelectorAll('.rtips li')].map(l => l.innerText)) }; });
+  await step('swap bg → pyxeledit (한 번 구매)', async () => { await ev(() => { S.swap.bg = 'pyxeledit'; }); await receipt();
+    return { rows: await rows(), once: await ev(() => (document.querySelector('.ronce') || {}).innerText), groups: await ev(() => [...document.querySelectorAll('.rcp .rl')[1].querySelectorAll('li')].map(l => l.innerText.replace(/\s+/g, ' '))) }; });
+  await step('unswap char', async () => { await p.click('[data-unswap="char"]').catch(async () => { await p.click('[data-alt="char"] summary'); await p.click('[data-unswap="char"]'); }); await p.waitForTimeout(200); return { rows: await rows(), swap: await ev(() => S.swap) }; });
+  await step('style → toon3d', async () => { await ev(() => { S.ans.style = ['toon3d']; }); await receipt(); await shot('receipt-3d', true);
+    return { rows: await rows(), swap: await ev(() => compute().swapped), char: await ev(() => compute().alts.char.map(a => a.n + (a.st === 'l' ? '*' : ''))) }; });
+  await step('owned blender in pixel game', async () => { await ev(() => { S.ans.style = ['px32']; S.swap = {}; PF.own = ['blender', 'aseprite']; }); await receipt(); return { rows: await rows(), owned: await ev(() => compute().owned.map(o => o.n + ':' + o.cov.join(','))) }; });
+  await step('swap to owned tool shows 0', async () => { await ev(() => { PF.own = ['ludo']; S.swap = { char: 'ludo' }; }); await receipt(); return await rows(); });
+  await step('budget 0 + paid swap', async () => { await ev(() => { PF.own = []; S.ans.budget = ['b0']; S.swap = { bgm: 'soundraw' }; }); await receipt(); return { rows: await rows(), lim: await ev(() => document.querySelector('.rcp .lim span').innerText), sum: await ev(() => $('#sumB').textContent) }; });
+  await step('dex', async () => { await ev(() => { S.swap = {}; S.ans.budget = ['b3']; go('dex'); }); await shot('dex', true); return ev(() => ({ cards: document.querySelectorAll('.dex .tc').length, listedChips: document.querySelectorAll('.dex .tc .lst').length })); });
+  await step('dex vonly', async () => { await p.click('[data-vonly]'); return ev(() => document.querySelectorAll('.dex .tc').length); });
+  await step('dex sound tab', async () => { await p.click('[data-vonly]'); await p.click('[data-tab="sound"]'); return ev(() => [...document.querySelectorAll('.dex .tc b')].map(x => x.innerText)); });
+  await step('tool ludo', async () => { await ev(() => { S.toolId = 'ludo'; go('tool'); }); await p.waitForTimeout(200); await shot('tool-ludo', true); return ev(() => ({ info: !!document.querySelector('.tinfo'), vnote: !!document.querySelector('.vnote'), plans: document.querySelectorAll('.tinfo tbody tr').length })); });
+  await step('tool pixellab', async () => { await ev(() => { S.toolId = 'pixellab'; go('tool'); }); return ev(() => ({ vnote: !!document.querySelector('.vnote'), rev: document.querySelectorAll('.revs li').length, caps: [...document.querySelectorAll('.tinfo ul li')].map(l => l.innerText) })); });
+  await step('profile', async () => { await ev(() => openProfile()); await p.waitForTimeout(200); await shot('profile'); const r = await ev(() => document.querySelectorAll('#md .ptool').length); await ev(() => $('#md').close()); return r; });
+  await step('upload select', async () => { await ev(() => openUpload()); const r = await ev(() => document.querySelectorAll('#upTool option').length); await ev(() => $('#md').close()); return r; });
+  await step('q page fx', async () => { await ev(() => { go('q'); }); await p.waitForTimeout(300); await shot('q'); return ev(() => document.querySelectorAll('.fxtools li').length); });
+  await step('score page', async () => { await ev(() => { S.swap = { char: 'ludo' }; go('score'); document.querySelector('#skip').click(); }); await p.waitForTimeout(300); await shot('score', true); });
+  await step('save quote', async () => { await ev(() => { S.swap = { char: 'ludo' }; S.ans.style = ['px32']; S.ans.budget = ['b3']; }); await receipt(); await p.click('[data-go="save"]'); await p.waitForTimeout(150); await p.fill('#svName', '테스트 로그라이크'); await p.click('#svF button[type=submit]'); await p.waitForTimeout(300); await shot('games', true);
+    return ev(() => ({ step: S.step, n: GAMES.length, cards: document.querySelectorAll('.gcard').length, saved: JSON.parse(localStorage.getItem('map.games')).length, name: GAMES[0].name, sum: GAMES[0].sum.price })); });
+  await step('home shows games item', async () => { await ev(() => go('home')); await p.waitForTimeout(300); return ev(() => [...document.querySelectorAll('.pmenu .plab')].map(x => x.innerText)); });
+  await step('reopen saved quote', async () => { await ev(() => { loadExample(); S.ans.style = ['toon3d']; S.swap = {}; go('games'); }); await p.click('[data-gopen]'); await p.waitForTimeout(300); return ev(() => ({ step: S.step, style: S.ans.style, swap: S.swap, rows: [...document.querySelectorAll('.rcp .rl')[0].querySelectorAll('li')].map(l => l.innerText.replace(/\s+/g, ' ')).slice(0, 2) })); });
+  await step('repo parse/classify', () => ev(() => ({ a: parseRepo('https://github.com/NewStar187/map'), b: parseRepo('owner/repo/tree/dev'), bad: parseRepo('not a repo'),
+    c: ['Assets/Sprites/Player/idle_0.png', 'Assets/UI/icons/sword.png', 'Assets/Audio/BGM/title.ogg', 'Assets/Audio/hit.wav', 'Assets/Tilesets/forest.png', 'Art/random.png', 'Library/x.png', 'Assets/Models/Enemy/slime.fbx', 'Data/Dialogue/ch1.json', 'package.json'].map(x => x + '=' + classifyPath(x)),
+    conf: classifyPath('Game/Art/Heroes/a.png', { char: ['Game/Art/Heroes'] }) })));
+  await step('repo form error', async () => { await ev(() => go('games')); await p.fill('.grepo input', 'nope nope'); await p.click('.grepo button[type=submit]'); await p.waitForTimeout(150); return ev(() => (document.querySelector('.grepo .err') || {}).innerText); });
+  await step('delete quote (2 clicks)', async () => { await p.click('[data-gdel]'); await p.click('[data-gdel]'); await p.waitForTimeout(150); return ev(() => ({ n: GAMES.length, stored: JSON.parse(localStorage.getItem('map.games')).length })); });
+  await step('ai offline reply', async () => { await ev(() => { go('q'); }); await p.click('#aibtn'); await p.waitForTimeout(300); await p.fill('#chatIn', '메트로배니아 게임을 만들고 싶어요'); await p.press('#chatIn', 'Enter'); await p.waitForTimeout(500); return ev(() => [...document.querySelectorAll('#clog .cm')].map(x => x.innerText.replace(/\s+/g, ' ')).slice(-1)); });
+  await step('receipt particles', () => ev(() => [ro('Poly Haven', 'polyhaven'), ro('Ludo.ai', 'ludo'), ro('Beatoven.ai', 'beatoven'), ro('Kenney', 'kenney'), ro('Blender', 'blender'), ro('Tiled', 'tiled')]));
+  await step('h-overflow', () => ev(() => document.documentElement.scrollWidth - innerWidth));
+  console.log('errors total', errs.length); await b.close();
+})();
