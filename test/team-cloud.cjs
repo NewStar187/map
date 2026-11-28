@@ -26,6 +26,7 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
     window.__mockExtra = (db) => {
       db.profiles.forEach((x) => { x.owned_tools = []; x.owned_custom = []; });
       db.tool_stats = [{ tool_id: 'pixellab', star: 3, n: 1 }];
+      db.games = [{ id: '55555555-5555-4555-8555-555555555555', user_id: '11111111-1111-4111-8111-111111111111', name: '예전 화면 견적', quote_kind: 'one', setup: {}, picks: {}, qty: {}, data: { snap: { live: 1 }, picks: {}, logs: [] }, updated_at: '2026-11-20T00:00:00Z' }];
       db.tool_reviews = [{ tool_id: 'pixellab', user_id: '22222222-2222-4222-8222-222222222222', star: 3, body: '서버 후기: 걷기는 좋아요' }];
       db.news_items = [{ id: 1, tool_id: 'pixellab', title: 'PixelLab pricing update', url: 'https://example.com/p', summary: 'New plans', kind: 'price', published_at: '2026-11-20T00:00:00Z' }, { id: 2, tool_id: 'aseprite', title: 'Aseprite v1.3.9', url: 'https://example.com/a', summary: '', kind: 'release', published_at: '2026-11-10T00:00:00Z' }];
       db.notices = [{ id: 1, tool_id: 'suno', severity: 'risk', title: '무료 플랜 상업 이용 불가', body: '무료 플랜으로 만든 곡은 상업 이용이 안 됩니다.', action: '유료 플랜에서 다시 만들기', source_url: 'https://example.com/s', created_at: '2026-11-21T00:00:00Z' }];
@@ -55,6 +56,7 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
   ok((await p.innerText('#lgErr')).includes('일치하지 않습니다'), '틀린 비밀번호 안내');
   await p.fill('#lgPw', 'right-password'); await p.click('#lgF button[type=submit]'); await p.waitForTimeout(900);
   r = await ev(() => ({ tok: S.tok, signed: !!CLOUD.user, own: PF.own.slice() }));
+  { const h = await ev(() => { __t.go('home'); return { step: S.step, games: GAMES.length, toast: document.querySelector('#toast').innerText }; }); ok(h.step === 'home' && h.games === 0 && !/화면 오류/.test(h.toast), '이전 화면이 저장한 견적이 있어도 처음 화면이 열리고 목록에서 빠짐', h); }
   ok(r.signed && r.tok === 30, '로그인하면 서버 토큰(30)이 보임', r);
   let d = await db(); const me = d.profiles[0];
   ok((me.owned_tools || []).includes('meshy'), '로그인 전 보유 도구가 계정으로 옮겨짐', me.owned_tools);
@@ -98,13 +100,13 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
   await ev(() => { loadExample(); go('receipt'); document.querySelector('#skip').click(); }); await p.waitForTimeout(300);
   await p.click('[data-go="save"]'); await p.waitForTimeout(600); await p.click('[data-gren]'); await p.fill('.gren input', '서버 견적'); await p.click('.gren button[type=submit]'); await p.waitForTimeout(600);
   d = await db(); r = await ev(() => ({ step: S.step, cloud: !!GAMES[0].cloudId }));
-  ok(d.games.length === 1 && d.games[0].name === '서버 견적' && d.games[0].data.snap && d.games[0].quote_kind === 'one' && r.cloud && r.step === 'games', '저장한 견적이 계정(games)에 올라가고 내 견적 화면으로 이동', r);
+  ok(d.games.filter((g) => g.data && g.data.v === 'team1').length === 1 && d.games.some((g) => g.name === '서버 견적' && g.data.snap && g.quote_kind === 'one') && r.cloud && r.step === 'games', '저장한 견적이 계정(games)에 올라가고 내 견적 화면으로 이동', r);
 
   // 8) GitHub 저장소 연결
   await p.fill('.grepo input', 'https://github.com/me/game'); await p.click('.grepo button[type=submit]'); await p.waitForTimeout(800);
   r = await ev(() => GAMES[0].repo && GAMES[0].repo.scan); d = await db();
   ok(r && r.char === 2 && r.ui === 1 && r.sfx === 1 && r.bgm === 1 && r.total === 5, '공개 저장소 파일을 에셋 종류별로 셈', r);
-  ok(d.game_repos.length === 1 && d.game_repos[0].owner === 'me' && d.games[0].data.repo, '저장소 연결이 계정에 저장됨');
+  ok(d.game_repos.length === 1 && d.game_repos[0].owner === 'me' && d.games.some((g) => g.data && g.data.repo), '저장소 연결이 계정에 저장됨');
   ok((await p.innerText('.grepo.on')).includes('파일 2개'), '내 견적 카드에 저장소 결과가 보임');
   // 8-1) 즉시 반영 켜기 → 비밀값 저장, 웹훅 주소 안내. 서버(웹훅)가 다시 센 결과를 내 견적을 열 때 받아 옴
   await p.click('[data-ghon]'); await p.waitForTimeout(500);

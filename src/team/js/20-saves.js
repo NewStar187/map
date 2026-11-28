@@ -1,7 +1,9 @@
 /* ============================== 견적 저장 · 내 견적 ==============================
    서버 없이도 이 브라우저(localStorage)에 저장한다. 로그인하면 계정(games 표)에 저장하고,
    로그인 전에 저장한 견적은 로그인할 때 계정으로 옮긴다. */
-const GAMES = (() => { try { const v = JSON.parse(localStorage.getItem('map.games') || '[]'); return Array.isArray(v) ? v.filter(g => g && g.id && g.snap) : []; } catch (e) { return []; } })();
+/* 새 화면이 저장한 견적인지 확인한다. 이전 화면(classic)이 같은 games 표에 저장한 견적은 모양이 달라 여기서 뺀다 */
+const isTeamGame = g => !!(g && g.id && g.snap && g.snap.ans && g.sum && Array.isArray(g.sum.tools));
+const GAMES = (() => { try { const v = JSON.parse(localStorage.getItem('map.games') || '[]'); return Array.isArray(v) ? v.filter(isTeamGame) : []; } catch (e) { return []; } })();
 let GNEW = null, GREN = null;
 function saveLocalGames() { try { localStorage.setItem('map.games', JSON.stringify(GAMES.filter(g => !g.cloudId))); } catch (e) {} }
 /* 지금 견적 조건 전체(직접 만든 장르 포함) */
@@ -57,7 +59,7 @@ function pushGame(g) {
 function loadGames() {
   return CLOUD.sb.from('games').select('id,name,data,updated_at').order('updated_at', { ascending: false }).then(r => {
     if (r.error) throw r.error;
-    const mine = (r.data || []).filter(x => x.data && x.data.snap).map(x => Object.assign({}, x.data, { cloudId: x.id, name: x.name || x.data.name }));
+    const mine = (r.data || []).filter(x => x.data && x.data.v === 'team1' && isTeamGame(x.data)).map(x => Object.assign({}, x.data, { cloudId: x.id, name: x.name || x.data.name }));
     const local = GAMES.filter(g => !g.cloudId);
     GAMES.length = 0; mine.forEach(g => GAMES.push(g));
     local.forEach(g => { GAMES.unshift(g); pushGame(g); });

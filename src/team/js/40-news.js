@@ -21,7 +21,7 @@ function loadNews() {
 }
 function myToolIds() {
   const ids = new Set(PF.own);
-  GAMES.forEach(g => (g.sum.tools || []).forEach(n => { const t = COMM.tools.find(x => x.name === n); if (t) ids.add(t.id); }));
+  GAMES.forEach(g => ((g.sum && g.sum.tools) || []).forEach(n => { const t = COMM.tools.find(x => x.name === n); if (t) ids.add(t.id); }));
   return ids;
 }
 const newsSeen = () => { try { return localStorage.getItem('map.newsSeen') || ''; } catch (e) { return ''; } };
@@ -62,7 +62,8 @@ document.addEventListener('click', e => {
 function freshMine() { if (!CLOUD.on || !NEWS.loaded) return 0; const seen = newsSeen(), mine = myToolIds(); return seen ? NEWS.items.filter(x => mine.has(x.t) && x.at && x.at > seen).length : NEWS.items.filter(x => mine.has(x.t)).length; }
 const _homeItems = HOOK.homeItems;
 HOOK.homeItems = () => {
-  const items = _homeItems ? _homeItems() : [], n = freshMine();
+  let items = [], n = 0;
+  try { items = _homeItems ? _homeItems() : []; n = freshMine(); } catch (e) { reportErr(e); }
   if (n) items.push(['news', `도구 소식 · 새 글 ${n}`, `보유하거나 견적에 넣은 도구의 새 소식이 ${n}건 있습니다(새 버전, 가격, 약관)`]);
   return items;
 };
