@@ -22,7 +22,7 @@ test('현재 원본의 잠금 지문이 locks.json 과 같다', () => {
 });
 
 test('잠금 영역을 고치거나 표시를 지우면 대조에 걸리고, 잠금 밖 수정은 통과한다', () => {
-  const bad = rep(src, "const BM = { b0: 0, b1: 10000, b3: 30000", "const BM = { b0: 0, b1: 20000, b3: 30000");
+  const bad = rep(src, "const METHQ = { ai: 1, direct: 0.7, free: 0.5 }", "const METHQ = { ai: 1, direct: 0.71, free: 0.5 }");
   assert.match(checkLocks({ read: readWith(bad) }).join('\n'), /'compute' 의 내용이 바뀌었습니다/);
   const gone = rep(src, '/* 🔒 END:router */\n', '');
   assert.match(checkLocks({ read: readWith(gone) }).join('\n'), /router/);
@@ -44,7 +44,7 @@ test('두 팀의 작업 파일을 합치면 잠금 영역은 되돌리고 디자
   let tut = html;
   tut = rep(tut, '/* ✏️ END:tutorial-css */', '.tutbox{padding:20px}\n/* ✏️ END:tutorial-css */');
   tut = rep(tut, '/* ✏️ END:tutorial */', "VIEWS.tutorial2 = () => { $('#main').innerHTML = '<section class=\"tutbox\"><h1 class=\"qtitle\">튜토리얼 2</h1></section>'; nav(''); hud(); };\n/* ✏️ END:tutorial */");
-  tut = rep(tut, "const BM = { b0: 0, b1: 10000, b3: 30000", "const BM = { b0: 0, b1: 99999, b3: 30000");
+  tut = rep(tut, "const METHQ = { ai: 1, direct: 0.7, free: 0.5 }", "const METHQ = { ai: 1, direct: 0.99, free: 0.5 }");
   tut = rep(tut, 'const isTeamGame = g', 'const isTeamGameX = g');
 
   // 커뮤니티 팀: 기존 커뮤니티 화면 문구와 스타일을 고치고, Windows 줄바꿈(CRLF)으로 저장
@@ -63,7 +63,7 @@ test('두 팀의 작업 파일을 합치면 잠금 영역은 되돌리고 디자
   assert.ok(out.includes('VIEWS.tutorial2 = '));
   assert.ok(out.includes('.tutbox{padding:20px}') && out.includes('.dexhero{border-radius:12px}'));
   assert.ok(out.includes('<h1 class="qtitle">MAP 커뮤니티</h1>'));
-  assert.ok(out.includes('b1: 10000') && !out.includes('99999'), '견적 계산은 원본 그대로');
+  assert.ok(out.includes('const METHQ = { ai: 1, direct: 0.7, free: 0.5 }') && !out.includes('direct: 0.99'), '견적 계산은 원본 그대로');
   assert.ok(out.includes('/*__MODULES__*/') && out.includes('/*__POOL__*/[]') && out.includes('<!--__HEAD__-->'), '빌드 자리 표시로 돌아온다');
   assert.ok(!out.includes('🧩') && !out.includes('id="mtg"') && !out.includes('\r'));
   assert.deepEqual(checkLocks({ read: readWith(out) }), []);
@@ -77,7 +77,7 @@ test('AI가 잠금 표시·머리말·안내를 지우거나 고쳐도 팀원 �
   let x = html;
   x = rep(x, '/* 🔒 LOCK:compute */\n', '');                       // 잠금 표시 삭제
   x = rep(x, '/* 🔒 END:router */', '/* END router */');           // 잠금 표시 변형
-  x = rep(x, "const BM = { b0: 0, b1: 10000", "const BM = { b0: 0, b1: 77777"); // 잠금 영역 수정
+  x = rep(x, "const METHQ = { ai: 1, direct: 0.7, free: 0.5 }", "const METHQ = { ai: 1, direct: 0.77, free: 0.5 }"); // 잠금 영역 수정
   x = x.replace(/<!-- 🧩 MAP 팀 작업 파일[\s\S]*?-->\n/, '');        // 머리말 삭제
   x = x.replace(/<aside id="mtg"[\s\S]*?<\/aside>/, '');              // 안내 일부 삭제
   x = rep(x, '<h1 class="qtitle">커뮤니티</h1>', '<h1 class="qtitle">함께 만드는 커뮤니티</h1>');
@@ -85,7 +85,7 @@ test('AI가 잠금 표시·머리말·안내를 지우거나 고쳐도 팀원 �
   assert.equal(r.conflicts, 0); assert.deepEqual(r.problems, []);
   assert.equal(r.report[0].guessed, true, '머리말이 없으면 내용으로 기준을 찾는다');
   assert.ok(r.report[0].restored.includes('compute') && r.report[0].restored.includes('router'), r.report[0].restored.join(','));
-  assert.ok(r.text.includes('함께 만드는 커뮤니티') && r.text.includes('b1: 10000') && !r.text.includes('77777'));
+  assert.ok(r.text.includes('함께 만드는 커뮤니티') && r.text.includes('const METHQ = { ai: 1, direct: 0.7, free: 0.5 }') && !r.text.includes('direct: 0.77'));
   assert.ok(!r.text.includes('id="mtg"') && !r.text.includes('🧩'), '안내와 머리말은 남지 않는다');
   assert.deepEqual(checkLocks({ read: readWith(r.text) }), []);
 });

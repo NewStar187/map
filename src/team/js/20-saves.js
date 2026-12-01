@@ -30,7 +30,7 @@ function flowLoad(f) {
 /* 목록 카드에 보일 요약 */
 function quoteSummary() {
   const R = compute(), p = R.plan;
-  return { price: p.price, once: p.once || 0, B: R.B, guess: R.guess, assets: R.assetTotal, make: R.make,
+  return { price: p.price, once: p.once || 0, B: Number.isFinite(R.B) ? R.B : null, unlimited: R.B === Infinity, guess: R.guess, assets: R.assetTotal, make: R.make,
     tools: p.groups.filter(g => g.paid || g.own).map(g => g.n), rows: Object.fromEntries(R.assets.map(x => [x.id, p.rows[x.id].n])),
     game: ['genre', 'style', 'view'].map(id => S.ans[id].length ? S.ans[id].map(x => labelOf(id, x)).join('·') : null).filter(Boolean).join(' / ') || '조건 없음' };
 }
@@ -38,6 +38,8 @@ function gameName() { const g = S.ans.genre.map(id => labelOf('genre', id)); ret
 
 /* 견적 저장: 누르면 바로 저장하고 내 견적 화면으로 간다. 이름은 내 견적 화면에서 바꾼다 */
 HOOK.save = () => {
+  /* 서버가 켜진 사이트에서 로그인하지 않았으면(게스트) 저장하지 않고 로그인을 권한다. 로그인하고 돌아오면 이 견적을 바로 저장한다 */
+  if (CLOUD.on && !signedIn()) { try { sessionStorage.setItem('map.saveAfter', '1'); } catch (e) {} openLogin('견적서를 저장하고 관리하려면 로그인하십시오. 작성 중인 견적은 그대로 이어지고, 로그인하면 바로 저장됩니다.'); return; }
   ensureCounts();
   const g = { id: 'g' + Date.now().toString(36), name: gameName(), at: new Date().toISOString(), snap: flowSnap(), sum: quoteSummary() };
   GAMES.unshift(g); GNEW = g.id; saveLocalGames();
@@ -45,7 +47,7 @@ HOOK.save = () => {
   toast(signedIn() ? '견적이 내 계정에 저장되었습니다.' : CLOUD.on ? '견적이 이 브라우저에 저장되었습니다. 로그인하면 계정으로 옮겨집니다.' : '견적이 저장되었습니다.');
   go('games');
 };
-HOOK.gamesDesc = () => GAMES.length ? `저장한 견적서 ${GAMES.length}개를 확인하고 GitHub 저장소의 진행 상황과 비교합니다` : '저장한 견적서를 다시 확인합니다. 견적서 화면에서 ‘견적 저장’을 누르면 여기에 모입니다';
+HOOK.gamesDesc = () => CLOUD.on && !signedIn() ? '로그인하면 저장한 견적서를 확인하고 관리할 수 있습니다' : GAMES.length ? `저장한 견적서 ${GAMES.length}개를 확인하고 GitHub 저장소의 진행 상황과 비교합니다` : '저장한 견적서를 다시 확인합니다. 견적서 화면에서 ‘견적 저장’을 누르면 여기에 모입니다';
 
 /* 서버: 내 견적 */
 function gameRow(g) {
@@ -69,7 +71,11 @@ function loadGames() {
   });
 }
 CLOUD.after.push(kind => {
-  if (kind === 'in') loadGames().then(() => { if (S.step === 'games') VIEWS.games(); if (S.step === 'home') refreshHome(); }).catch(e => cloudErr(e, '저장한 견적을 불러오지'));
+  if (kind === 'in') loadGames().then(() => {
+    let after = false; try { after = sessionStorage.getItem('map.saveAfter') === '1'; sessionStorage.removeItem('map.saveAfter'); } catch (e) {}
+    if (after && S.step === 'receipt') { HOOK.save(); return; }
+    if (S.step === 'games') VIEWS.games(); if (S.step === 'home') refreshHome();
+  }).catch(e => cloudErr(e, '저장한 견적을 불러오지'));
   else { for (let i = GAMES.length - 1; i >= 0; i--) if (GAMES[i].cloudId) GAMES.splice(i, 1); }
 });
 function deleteGame(g) {
@@ -85,6 +91,12 @@ HOOK.homeItems = () => {
 const dateTxt = iso => { const d = new Date(iso); return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`; };
 VIEWS.games = () => {
   hidePeek();
+  if (CLOUD.on && !signedIn()) {
+    $('#main').innerHTML = `<div class="qhead"><div><p class="kick">내 견적</p><h1 class="qtitle">내 견적</h1><p class="qsub">견적서 저장과 관리는 로그인한 계정에서만 할 수 있습니다.</p></div></div>
+      <div class="gloginp"><p>Google로 로그인하면 견적서를 저장하고, 이름을 바꾸고, GitHub 저장소와 연결해 진행 상황을 비교할 수 있습니다.${GAMES.length ? ` 이 브라우저에 남아 있는 견적서 ${GAMES.length}개는 로그인하면 계정으로 옮겨집니다.` : ''}</p>
+      <button type="button" class="btn gold" data-lg-open>Google로 로그인</button></div>`;
+    nav(''); hud(); return;
+  }
   const card = g => `<article class="gcard ${g.id === GNEW ? 'new' : ''}" data-gid="${esc(g.id)}">
       <div class="gtop"><div>${GREN === g.id ? `<form class="gren" data-grenf="${esc(g.id)}"><label class="sr" for="gn-${esc(g.id)}">견적 이름</label><input type="text" id="gn-${esc(g.id)}" maxlength="30" value="${esc(g.name)}"><button type="submit" class="btn2">저장</button><button type="button" class="ghost" data-grenx>취소</button></form>` : `<h2>${esc(g.name)} <button type="button" class="ghost gren-b" data-gren="${esc(g.id)}" aria-label="${esc(g.name)} 이름 바꾸기">이름 바꾸기</button></h2>`}<p>${esc(g.sum.game)} · ${dateTxt(g.at)}${g.cloudId ? ' · 계정에 저장됨' : ' · 이 브라우저'}</p></div>
         <div class="gsum"><b>월 ${fmtW(g.sum.price)}</b>${g.sum.once ? `<span>한 번 구매 ${fmtW(g.sum.once)}</span>` : ''}</div></div>
@@ -131,3 +143,4 @@ document.addEventListener('submit', e => {
   g.name = v; GREN = null; saveLocalGames(); if (signedIn() && g.cloudId) pushGame(g);
   toast('견적 이름을 바꿨습니다.'); VIEWS.games();
 });
+document.addEventListener('click', e => { if (e.target.closest('[data-lg-open]')) openLogin('로그인하면 견적서를 저장하고 관리할 수 있습니다.'); });

@@ -32,7 +32,7 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
       db.notices = [{ id: 1, tool_id: 'suno', severity: 'risk', title: '무료 플랜 상업 이용 불가', body: '무료 플랜으로 만든 곡은 상업 이용이 안 됩니다.', action: '유료 플랜에서 다시 만들기', source_url: 'https://example.com/s', created_at: '2026-11-21T00:00:00Z' }];
     };
     window.__mockStats = [{ genre: 'roguelike', asset: 'char', n: 7, median: 40 }, { genre: 'roguelike', asset: 'ui', n: 7, median: 100 }];
-    try { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('map.tut.seen', '1'); localStorage.setItem('map.profile', JSON.stringify({ name: '', own: ['meshy'], custom: [], set: true })); } catch (e) {}
+    try { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('map.tut.seen', '1'); sessionStorage.setItem('map.guest', '1'); /* 시작 창은 team-gate.cjs 에서 검사 */ localStorage.setItem('map.profile', JSON.stringify({ name: '', own: ['meshy'], custom: [], set: true })); } catch (e) {}
   });
   await p.goto('file://' + path.resolve(__dirname, '../dist/index.cloud.test.html')); await p.waitForTimeout(900);
   await ev(() => __t.ev('Object.assign(window, { POOL, COMM, PF, S, TOKR, GAMES, NEWS, CLOUD, go, loadExample, openProfile, openUpload, openWork, tool, poolT, compute, $ })'));

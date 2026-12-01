@@ -13,7 +13,7 @@ const W = +(process.argv[2] || 1440);
     const p = await ctx.newPage(); p.setDefaultTimeout(3000);
     const errs = []; p.on('pageerror', (e) => errs.push(e.message + ' @ ' + (e.stack || '').split('\n').slice(1, 3).join(' | ')));
     p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|fonts|ERR_/.test(m.text())) errs.push('console: ' + m.text()); });
-    await p.addInitScript(() => { try { localStorage.setItem('map.tut.seen', '1'); } catch (e) {} });
+    await p.addInitScript(() => { try { localStorage.setItem('map.tut.seen', '1'); sessionStorage.setItem('map.guest', '1'); } catch (e) {} });
     await p.addInitScript(() => { window.__mockExtra = (db) => { db.profiles.forEach((x) => { x.owned_tools = ['aseprite']; x.owned_custom = []; }); db.games = [{ id: '55555555-5555-4555-8555-555555555555', user_id: '11111111-1111-4111-8111-111111111111', name: '예전 화면 견적', quote_kind: 'one', setup: {}, picks: {}, qty: {}, data: { snap: { live: 1 }, logs: [] }, updated_at: '2026-11-20T00:00:00Z' }]; db.news_items = [{ id: 1, tool_id: 'aseprite', title: 'Aseprite v1.3.9', url: 'https://example.com/a', kind: 'release', published_at: new Date().toISOString() }]; }; });
     await p.goto('file://' + path.resolve(__dirname, '../dist/' + (mode === 'cloud' ? 'index.cloud.test.html' : 'index.test.html'))); await p.waitForTimeout(700);
     const ev = (f) => p.evaluate(f);

@@ -94,6 +94,30 @@ const OUT = path.resolve(__dirname, 'shots'); require('fs').mkdirSync(OUT, { rec
     await ev(() => go('home')); await p.waitForTimeout(300);
     const r = await ev(() => { const sec = document.querySelector('.ts'); const n0 = document.querySelectorAll('.pmenu .pbtn').length; S.lastFlow = S.lastFlow ? null : 'q'; refreshHome(); return { same: sec === document.querySelector('.ts'), still: document.querySelector('.pmenu').classList.contains('still'), n0, n1: document.querySelectorAll('.pmenu .pbtn').length, arrows: document.querySelectorAll('.pmenu .pcur canvas').length }; });
     if (!r.same || !r.still || r.n0 === r.n1 || r.arrows !== r.n1) throw new Error(JSON.stringify(r)); return r; });
+  await step('추천 알고리즘: 예산 안·무제한·직접 입력·에셋별 추천 순위', async () => {
+    const r = await ev(() => __t.ev(`(() => {
+      const out = {}; S.swap = {}; PF.own = []; PF.custom = [];
+      for (const style of [['px32'], ['anime'], ['lowpoly']]) for (const bud of ['b0', 'b1', 'b3', 'b5', 'b10', 'bu', 'c:25000', 'c:7000']) {
+        loadExample(); S.ans.style = style; S.ans.budget = [bud]; ensureCounts(); const R = compute();
+        const B = budgetWon(bud); out[style[0] + ':' + bud] = { eff: Math.round(R.eff), B, ok: R.eff <= B + 1, rows: R.assets.map(x => R.plan.rows[x.id].n) };
+      }
+      loadExample(); S.ans.budget = ['b3']; const R = compute();
+      const recOk = R.assets.every(x => { const a = R.alts[x.id]; return a.every((v, i) => v.rank === i + 1 && (i === 0 || a[i - 1].score >= v.score) && v.why.length) && a.filter(v => v.cur).length <= 1; });
+      const retro = R.alts.char.find(a => a.id === 'retro');
+      loadExample(); S.ans.budget = ['bu']; const U = compute(); loadExample(); S.ans.budget = ['b10']; const T = compute();
+      return { out, recOk, retro: retro && retro.cost.o, curRank: R.alts.char.find(a => a.cur).rank, uEff: Math.round(U.eff), tEff: Math.round(T.eff), label: labelOf('budget', 'c:25000'), legacy: (() => { S.ans.budget = ['bq']; return compute().guess; })() };
+    })()`));
+    const bad = Object.entries(r.out).filter(([, v]) => !v.ok);
+    if (bad.length || !r.recOk || r.retro !== 95882 + 29487 || r.out['px32:b0'].eff !== 0 || r.uEff < r.tEff || r.label !== '25,000원 (직접 입력)' || !r.legacy) throw new Error(JSON.stringify({ bad, recOk: r.recOk, retro: r.retro, u: r.uEff, t: r.tEff, label: r.label, legacy: r.legacy }));
+    return { px32: ['b0', 'b3', 'bu', 'c:25000'].map(b => b + '=' + r.out['px32:' + b].eff), curRank: r.curRank }; });
+  await step('예산 직접 입력 칸', async () => {
+    await ev(() => { S.qi = 0; go('q'); }); await p.waitForTimeout(200);
+    await p.fill('#bIn', '-5'); await p.click('.bcust button[type=submit]'); const e1 = await ev(() => $('#bErr').textContent);
+    await p.fill('#bIn', '12,345'); await p.click('.bcust button[type=submit]'); await p.waitForTimeout(150);
+    const a = await ev(() => ({ ans: S.ans.budget[0], on: document.querySelector('.bcust').classList.contains('on'), pressed: document.querySelectorAll('.wt[data-opt][aria-pressed="true"]').length }));
+    await p.click('.wt[data-opt="bu"]'); await p.waitForTimeout(150);
+    const b2 = await ev(() => ({ ans: S.ans.budget[0], on: document.querySelector('.bcust').classList.contains('on') }));
+    if (!e1 || a.ans !== 'c:12345' || !a.on || a.pressed || b2.ans !== 'bu' || b2.on) throw new Error(JSON.stringify({ e1, a, b2 })); return { e1, a, b2 }; });
   await step('h-overflow', () => ev(() => document.documentElement.scrollWidth - innerWidth));
   console.log('errors total', errs.length); await b.close();
 })();

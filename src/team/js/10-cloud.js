@@ -39,7 +39,7 @@ function cloudBoot() {
   acctBtn();
   Promise.all([loadCatalog(), loadWorks()]).then(cloudRefresh).catch(e => cloudErr(e, '서버에서 데이터를 받지'));
   loadGenreStats();
-  CLOUD.sb.auth.getSession().then(r => onAuth(r.data && r.data.session));
+  CLOUD.sb.auth.getSession().then(r => { const ses = r.data && r.data.session; onAuth(ses); if (!ses) setTimeout(maybeGate, 400); });
   CLOUD.sb.auth.onAuthStateChange((ev, session) => { if (ev !== 'INITIAL_SESSION') onAuth(session); });
 }
 
@@ -194,7 +194,27 @@ function loadUnlocks() {
 /* 로그인은 Google 계정으로만 한다. 처음 로그인하면 계정이 만들어지고 토큰 30개가 지급된다(서버 규칙) */
 let LG = null;
 function openLogin(why) { LG = { why: why || '', err: '' }; drawLogin(); const md = $('#md'); delete md.dataset.work; if (!md.open) md.showModal(); }
+/* 사이트에 들어오면 고르는 창: Google 로그인 또는 게스트. 게스트는 견적 작성·커뮤니티 둘러보기만 하고 견적서 저장·관리는 하지 않는다.
+   고른 결과는 이 탭을 닫을 때까지 기억한다(sessionStorage map.guest). 로그인한 상태이거나 Google 화면에서 막 돌아온 경우에는 띄우지 않는다 */
+const isGuest = () => { try { return sessionStorage.getItem('map.guest') === '1'; } catch (e) { return false; } };
+function beGuest() { try { sessionStorage.setItem('map.guest', '1'); } catch (e) {} }
+function maybeGate() {
+  if (!CLOUD.on || signedIn() || isGuest() || $('#md').open) return;
+  try { if (sessionStorage.getItem('map.loginToast') === '1') { sessionStorage.removeItem('map.loginToast'); return; } } catch (e) {}
+  LG = { gate: true, why: '', err: '' }; drawLogin(); const md = $('#md'); delete md.dataset.work; md.showModal();
+  const g = md.querySelector('[data-lg="google"]'); if (g) g.focus();
+}
 function drawLogin() {
+  if (LG.gate) {
+    $('#mdIn').innerHTML = `<div class="md-h"><div><p class="kick">MAP · My Asset Preset</p><h2 id="mdT">어떻게 시작할까요?</h2><p class="qsub" style="margin-top:4px">게임 정보와 에셋을 고르면 필요한 AI 도구 조합과 월 비용을 견적서로 안내합니다.</p></div></div>
+    <div class="gate">
+      <button type="button" class="gate-b main" data-lg="google"><span class="g" aria-hidden="true">G</span><b>Google로 로그인</b><small>견적서 저장·관리, 결과물 올리기, 평가 남기기를 모두 쓸 수 있습니다. 처음 로그인하면 계정이 만들어지고 토큰 30개를 받습니다.</small></button>
+      <button type="button" class="gate-b" data-lg="guest"><span class="g gg" aria-hidden="true">👤</span><b>게스트로 이용해 보기</b><small>견적 작성과 커뮤니티 둘러보기만 가능합니다. 견적서 저장·관리는 할 수 없습니다.</small></button>
+    </div>
+    <p class="err" id="lgErr" role="alert">${esc(LG.err)}</p>
+    <p class="qsub lg-note">게스트로 시작해도 오른쪽 위 'Google 로그인' 버튼으로 언제든 로그인할 수 있으며, 작성 중인 견적은 그대로 이어집니다.</p>`;
+    return;
+  }
   $('#mdIn').innerHTML = `<div class="md-h"><div><p class="kick">계정</p><h2 id="mdT">MAP 로그인</h2><p class="qsub" style="margin-top:4px">${esc(LG.why || '로그인하면 보유 도구와 저장한 견적이 계정에 보관되고, 도구 평가와 결과물을 올릴 수 있습니다.')}</p></div><button type="button" class="x" data-act="close" aria-label="닫기">×</button></div>
     <button type="button" class="btn gold lg-google" data-lg="google"><span class="g" aria-hidden="true">G</span>Google 계정으로 로그인</button>
     <p class="err" id="lgErr" role="alert">${esc(LG.err)}</p>
@@ -213,8 +233,12 @@ function googleLogin(btn) {
     LG.err = 'Google 로그인을 시작하지 못했습니다. 잠시 후 다시 시도하십시오.'; drawLogin();
   });
 }
-document.addEventListener('click', e => { const b = e.target.closest('[data-lg="google"]'); if (b && LG) googleLogin(b); });
-$('#md').addEventListener('close', () => { LG = null; });
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-lg]'); if (!b || !LG) return;
+  if (b.dataset.lg === 'google') googleLogin(b);
+  else if (b.dataset.lg === 'guest') { beGuest(); LG = null; $('#md').close(); toast('게스트로 시작합니다. 견적서를 저장하려면 오른쪽 위에서 Google 로그인을 하십시오.'); }
+});
+$('#md').addEventListener('close', () => { if (LG && LG.gate && !signedIn()) beGuest(); LG = null; });
 function signOut() { CLOUD.sb.auth.signOut().then(r => toast(r && r.error ? '로그아웃하지 못했습니다. 잠시 후 다시 시도하십시오.' : '로그아웃되었습니다.')); }
 
 /* 상단 오른쪽 계정 버튼: 로그아웃 상태에서는 'Google 로그인', 로그인 상태에서는 '로그아웃' */
@@ -272,28 +296,35 @@ function installCloudHooks() {
   const _openWork = openWork;
   openWork = function (id) {
     const w = COMM.works.find(x => x.id === id);
-    if (w && w.cloud && !w.detailLoaded && (w.mine || S.unlocked[w.id])) { loadWorkDetail(w).then(() => _openWork(id)).catch(e => cloudErr(e, '결과물을 불러오지')); return; }
-    _openWork(id);
+    const hint = () => { if (!signedIn()) document.querySelectorAll('#cmIn, #md .cmf input').forEach(i => { i.placeholder = '로그인하면 댓글을 남길 수 있습니다'; }); };
+    if (w && w.cloud && !w.detailLoaded && (w.mine || S.unlocked[w.id])) { loadWorkDetail(w).then(() => { _openWork(id); hint(); }).catch(e => cloudErr(e, '결과물을 불러오지')); return; }
+    _openWork(id); hint();
   };
   HOOK.unlock = w => {
     if (!w.cloud) { S.unlocked[w.id] = true; openWork(w.id); toast('예시 결과물은 토큰 없이 열람할 수 있습니다.'); return; }
     if (needLogin('프롬프트를 열람하려면 로그인하십시오.')) return;
     CLOUD.sb.rpc('unlock', { p_kind: 'work', p_target: w.id }).then(r => { if (r.error) return cloudErr(r.error, '프롬프트를 열지'); S.tok = r.data; S.unlocked[w.id] = true; w.detailLoaded = false; hud(); openWork(w.id); toast(`프롬프트가 공개되었습니다. 남은 토큰 ${S.tok}개.`); });
   };
+  /* 커뮤니티에 글을 쓰거나 의견을 남기는 일(결과물 올리기·댓글·답글·도움됨·도구 평가)은 예시 글을 포함해 모두 로그인해야 한다 */
   HOOK.vote = (w, v) => {
-    if (!w.cloud) return;
     if (!signedIn()) { S.voted[w.id] = Object.assign({ h: false, s: null }, CLOUD.votes[w.id]); openLogin('평가를 누르려면 로그인하십시오.'); return false; }
+    if (!w.cloud) return;
     if (w.mine) { S.voted[w.id] = { h: false, s: null }; toast('내 결과물에는 평가를 누를 수 없습니다.'); return; }
     CLOUD.votes[w.id] = { h: v.h, s: v.s };
     CLOUD.sb.from('work_votes').upsert({ work_id: w.id, user_id: CLOUD.user.id, helpful: !!v.h, verdict: v.s || null }).then(r => { if (r.error) cloudErr(r.error, '평가를 저장하지'); });
   };
   HOOK.comment = (w, text, parent) => {
-    if (!w.cloud) return false;
     if (needLogin('댓글을 남기려면 로그인하십시오.')) return;
+    if (!w.cloud) return false;
     if (!w.mine && !S.unlocked[w.id]) { toast(`댓글은 결과물을 연 뒤 남길 수 있습니다(토큰 ${TOKR.unlock}개).`); return; }
     CLOUD.sb.from('comments').insert({ work_id: w.id, user_id: CLOUD.user.id, parent_id: parent ? +parent : null, body: text.slice(0, 200) }).then(r => { if (r.error) return cloudErr(r.error, '댓글을 등록하지'); return loadWorkDetail(w).then(() => openWork(w.id)); });
   };
   /* 결과물 올리기: 파일은 저장소(works 버킷)의 내 폴더에, 공개 부분과 잠긴 부분은 따로 넣는다. 운영자가 확인하면 공개된다 */
+  const _openUpload = openUpload;
+  openUpload = function (forTool, editId) {
+    if (needLogin(editId ? '결과물을 고치려면 로그인하십시오.' : '결과물을 올리려면 로그인하십시오. 올리면 토큰을 받습니다.')) return;
+    _openUpload(forTool, editId);
+  };
   HOOK.upload = (w, U) => {
     if (needLogin('결과물을 올리려면 로그인하십시오.')) return;
     const f = U.file, er = (id, m) => { const el = document.getElementById(id); if (el) el.textContent = m; };
