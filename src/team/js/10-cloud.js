@@ -1,3 +1,4 @@
+/* 🔒 이 파일 전체가 잠금 대상이다(서버·저장 연결 코드). 담당자(허준성)만 고치며, 고친 뒤에는 npm run lock:update 로 지문(locks.json)을 갱신한다. */
 /* ============================== 서버(Supabase) 연결 ==============================
    설정(window.MAP_CONFIG.supabaseUrl)이 있을 때만 켜진다. 없으면 이 파일은 아무 일도 하지 않고 시안처럼 동작한다.
    - 화면 코드에는 HOOK 자리만 있고, 서버와 주고받는 일은 모두 여기서 한다.
@@ -11,7 +12,7 @@ const agoTxt = iso => { const d = (Date.now() - new Date(iso).getTime()) / 86400
 const uuid4 = () => crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
 function cloudErr(e, what) {
   const m = (e && (e.message || e.error_description)) || String(e || '');
-  toast(`${what} 못했습니다. ` + (/NOT_ENOUGH_TOKENS/.test(m) ? '토큰이 부족합니다.' : /LOGIN_REQUIRED|JWT|not authenticated/i.test(m) ? '다시 로그인하십시오.' : '잠시 후 다시 시도하십시오.'));
+  toast(`${what} 못했습니다. ` + (/NOT_ENOUGH_TOKENS/.test(m) ? '토큰이 부족합니다.' : /NO_PROMPT/.test(m) ? '작성자가 프롬프트를 남기지 않아 열람할 내용이 없습니다.' : /NOT_OWNER/.test(m) ? '본인이 올린 결과물만 고칠 수 있습니다.' : /LOGIN_REQUIRED|JWT|not authenticated/i.test(m) ? '다시 로그인하십시오.' : '잠시 후 다시 시도하십시오.'));
   if (window.console) console.warn('[MAP]', what, m);
 }
 function needLogin(why) { if (signedIn()) return false; openLogin(why); return true; }
@@ -35,7 +36,9 @@ function cloudBoot() {
   COMM.tools.forEach(t => t.rev.forEach(r => { if (!r.ex) { r.ex = true; r.who += ' · 예시'; } }));
   COMM.works.forEach(w => { if (!w.cloud && !w.ex) { w.ex = true; w.when += ' · 예시'; } });
   installCloudHooks();
+  acctBtn();
   Promise.all([loadCatalog(), loadWorks()]).then(cloudRefresh).catch(e => cloudErr(e, '서버에서 데이터를 받지'));
+  loadGenreStats();
   CLOUD.sb.auth.getSession().then(r => onAuth(r.data && r.data.session));
   CLOUD.sb.auth.onAuthStateChange((ev, session) => { if (ev !== 'INITIAL_SESSION') onAuth(session); });
 }
@@ -76,18 +79,33 @@ function applyStat(t) {
   const n = ex.length + s.n; t.stat = { n, star: (ex.reduce((a, r) => a + r.star, 0) + s.star * s.n) / n };
 }
 
+/* ---------- 완료 프로젝트 보정 ----------
+   서버의 genre_asset_stats()(010 SQL)가 장르·에셋 종류별 실제 에셋 수 중앙값을 준다. 화면의 defaultCounts 가 GSTAT 을 보고 기본 수량과 섞는다.
+   010 SQL 을 아직 실행하지 않았으면 조용히 넘어가고 기본 수치를 쓴다 */
+function loadGenreStats() {
+  return CLOUD.sb.rpc('genre_asset_stats').then(r => {
+    if (r.error || !Array.isArray(r.data)) return;
+    for (const k of Object.keys(GSTAT)) delete GSTAT[k];
+    r.data.forEach(x => { if (!x || !x.genre || !x.asset) return; (GSTAT[x.genre] = GSTAT[x.genre] || {})[x.asset] = { n: +x.n || 0, med: +x.median }; });
+    if (S.step === 'q' && !$('#md').open) renderFx();
+  }, () => {});
+}
+
 /* ---------- 결과물 ---------- */
 const IMG_T = ['image/png', 'image/gif', 'image/webp'], FILE_T = IMG_T.concat(['audio/wav', 'audio/mpeg', 'text/plain']);
 const pubUrl = (bucket, p) => CLOUD.sb.storage.from(bucket).getPublicUrl(p).data.publicUrl;
 function workFromRow(w, c, nick) {
   c = c || {};
   return { id: w.id, cloud: true, t: w.tool_id, cat: w.cat, who: nick[w.user_id] || '이름 없는 개발자', when: agoTxt(w.created_at) + (w.status === 'pending' ? ' · 검토 중' : ''), ago: (Date.now() - new Date(w.created_at).getTime()) / 86400000,
-    title: w.title, star: +w.star, sat: w.sat, how: w.how || 'human', tries: w.tries || 1, prompt: '', note: '', helpful: +(c.helpful || 0), same: +(c.same || 0), diff: +(c.diff || 0), cmN: +(c.comments || 0), comments: [],
+    title: w.title, star: +w.star, sat: w.sat, how: w.how || 'human', tries: w.tries ?? 1, hasPrompt: typeof w.has_prompt === 'boolean' ? w.has_prompt : undefined, edited: !!w.edited_at, prompt: '', note: '', helpful: +(c.helpful || 0), same: +(c.same || 0), diff: +(c.diff || 0), cmN: +(c.comments || 0), comments: [],
     img: /\.(png|gif|webp)$/i.test(w.file_path) ? pubUrl('works', w.file_path) : null, file: pubUrl('works', w.file_path), mine: !!(CLOUD.user && w.user_id === CLOUD.user.id), pending: w.status === 'pending' };
 }
 function loadWorks() {
   const sb = CLOUD.sb;
-  return sb.from('works').select('id,user_id,tool_id,cat,title,file_path,star,sat,how,tries,status,created_at').order('created_at', { ascending: false }).limit(300).then(r => {
+  /* has_prompt·edited_at 은 009 SQL 이 만든다. 아직 실행하지 않은 서버에서도 목록이 열리도록 없으면 예전 칸만 읽는다 */
+  const COLS = 'id,user_id,tool_id,cat,title,file_path,star,sat,how,tries,status,created_at';
+  const q = cols => sb.from('works').select(cols).order('created_at', { ascending: false }).limit(300);
+  return q(COLS + ',has_prompt,edited_at').then(r => r.error && /has_prompt|edited_at|column/i.test(r.error.message || '') ? q(COLS) : r).then(r => {
     if (r.error) throw r.error;
     const rows = r.data || [], ids = rows.map(w => w.id), uids = [...new Set(rows.map(w => w.user_id))];
     return Promise.all([ids.length ? sb.from('work_counts').select('*').in('work_id', ids) : { data: [] }, uids.length ? sb.from('profiles').select('id,nickname').in('id', uids) : { data: [] },
@@ -134,12 +152,14 @@ function onAuth(session) {
   CLOUD.user = now;
   if (/[?&]code=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash); /* Google 로그인에서 돌아온 주소 정리 */
   if (!now) {
-    CLOUD.profile = null; S.tok = 0;
+    CLOUD.profile = null; S.tok = 0; acctBtn();
     if (was) { S.unlocked = {}; S.voted = {}; CLOUD.revLoaded = {}; COMM.works.forEach(w => { if (w.cloud) { w.mine = false; w.detailLoaded = false; w.prompt = ''; w.comments = []; } }); CLOUD.after.forEach(f => f('out')); cloudRefresh(); }
     return;
   }
   if (was === now.id && CLOUD.profile) return;
-  refreshProfile().then(() => Promise.all([loadUnlocks(), loadWorks()])).then(() => { CLOUD.revLoaded = {}; CLOUD.after.forEach(f => f('in')); cloudRefresh(); }).catch(e => cloudErr(e, '내 정보를 불러오지'));
+  acctBtn(); if (LG && $('#md').open) $('#md').close();
+  let back = false; try { back = sessionStorage.getItem('map.loginToast') === '1'; sessionStorage.removeItem('map.loginToast'); } catch (e) {}
+  refreshProfile().then(() => Promise.all([loadUnlocks(), loadWorks()])).then(() => { CLOUD.revLoaded = {}; CLOUD.after.forEach(f => f('in')); cloudRefresh(); acctBtn(); if (back) toast(`${(CLOUD.profile && CLOUD.profile.nickname) || 'Google 계정'}(으)로 로그인되었습니다.`); }).catch(e => cloudErr(e, '내 정보를 불러오지'));
 }
 function refreshProfile() {
   if (!CLOUD.user) return Promise.resolve();
@@ -169,58 +189,51 @@ function pushProfile() {
 function loadUnlocks() {
   return CLOUD.sb.from('unlocks').select('kind,target').eq('user_id', CLOUD.user.id).then(r => { (r.data || []).forEach(u => { S.unlocked[u.kind === 'work' ? u.target : 'rev:' + u.target] = true; }); });
 }
-/* 로그인 창: Google, 또는 이메일·비밀번호 */
+/* 로그인은 Google 계정으로만 한다. 처음 로그인하면 계정이 만들어지고 토큰 30개가 지급된다(서버 규칙) */
 let LG = null;
-function openLogin(why) { LG = { mode: 'in', why: why || '', err: '', email: '', nick: '', sent: false }; drawLogin(); const md = $('#md'); delete md.dataset.work; if (!md.open) md.showModal(); }
+function openLogin(why) { LG = { why: why || '', err: '' }; drawLogin(); const md = $('#md'); delete md.dataset.work; if (!md.open) md.showModal(); }
 function drawLogin() {
-  const up = LG.mode === 'up';
-  $('#mdIn').innerHTML = LG.sent ? `<div class="md-h"><div><p class="kick">로그인</p><h2 id="mdT">메일을 확인하십시오</h2><p class="qsub" style="margin-top:4px">${esc(LG.email)} 주소로 보낸 메일의 링크를 누르면 가입이 끝납니다.</p></div><button type="button" class="x" data-act="close" aria-label="닫기">×</button></div>`
-    : `<div class="md-h"><div><p class="kick">계정</p><h2 id="mdT">${up ? 'MAP 가입' : 'MAP 로그인'}</h2><p class="qsub" style="margin-top:4px">${esc(LG.why || '로그인하면 보유 도구와 저장한 견적이 계정에 보관되고, 도구 평가와 결과물을 올릴 수 있습니다.')}</p></div><button type="button" class="x" data-act="close" aria-label="닫기">×</button></div>
-    <button type="button" class="btn gold lg-google" data-lg="google"><span class="g" aria-hidden="true">G</span>Google 계정으로 계속하기</button>
-    <p class="lg-or" aria-hidden="true"><span>또는 이메일</span></p>
-    <form id="lgF" class="md-in" style="padding:0" novalidate>
-      <div class="seg" role="group" aria-label="로그인 또는 가입"><button type="button" data-lg="in" aria-pressed="${!up}">로그인</button><button type="button" data-lg="up" aria-pressed="${up}">가입</button></div>
-      ${up ? `<label class="f" for="lgNick">닉네임<input type="text" id="lgNick" maxlength="20" autocomplete="nickname" value="${esc(LG.nick)}" placeholder="커뮤니티에 표시되는 이름"></label>` : ''}
-      <label class="f" for="lgEmail">이메일<input type="email" id="lgEmail" autocomplete="email" value="${esc(LG.email)}"></label>
-      <label class="f" for="lgPw">비밀번호${up ? ' (8자 이상)' : ''}<input type="password" id="lgPw" autocomplete="${up ? 'new-password' : 'current-password'}"></label>
-      <p class="err" id="lgErr" role="alert">${esc(LG.err)}</p>
-      ${up ? '<p class="qsub">가입하면 토큰 30개가 지급됩니다.</p>' : ''}
-      <button type="submit" class="btn2" style="justify-self:start">${up ? '가입' : '로그인'}</button></form>`;
+  $('#mdIn').innerHTML = `<div class="md-h"><div><p class="kick">계정</p><h2 id="mdT">MAP 로그인</h2><p class="qsub" style="margin-top:4px">${esc(LG.why || '로그인하면 보유 도구와 저장한 견적이 계정에 보관되고, 도구 평가와 결과물을 올릴 수 있습니다.')}</p></div><button type="button" class="x" data-act="close" aria-label="닫기">×</button></div>
+    <button type="button" class="btn gold lg-google" data-lg="google"><span class="g" aria-hidden="true">G</span>Google 계정으로 로그인</button>
+    <p class="err" id="lgErr" role="alert">${esc(LG.err)}</p>
+    <p class="qsub lg-note">처음 로그인하면 계정이 만들어지고 토큰 30개가 지급됩니다. 작성 중인 견적은 Google 화면에 다녀오는 동안 그대로 보관됩니다.</p>`;
 }
-document.addEventListener('click', e => {
-  const b = e.target.closest('[data-lg]'); if (!b || !LG) return;
-  const k = b.dataset.lg;
-  if (k === 'in' || k === 'up') { keepLogin(); LG.mode = k; LG.err = ''; drawLogin(); return; }
-  if (k === 'google') {
-    if (typeof stashFlow === 'function') stashFlow();
-    b.disabled = true;
-    CLOUD.sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } }).then(r => { if (r.error) { b.disabled = false; LG.err = 'Google 로그인을 시작하지 못했습니다. 운영자가 Google 로그인을 켰는지 확인하십시오.'; drawLogin(); } });
-  }
-});
-function keepLogin() { const v = id => (document.getElementById(id) || {}).value || ''; LG.email = v('lgEmail').trim() || LG.email; LG.nick = v('lgNick').trim() || LG.nick; }
-document.addEventListener('submit', e => {
-  if (e.target.id !== 'lgF') return; e.preventDefault(); keepLogin();
-  const pw = $('#lgPw').value || '', up = LG.mode === 'up';
-  if (!/^\S+@\S+\.\S+$/.test(LG.email)) { LG.err = '이메일 주소를 확인하십시오.'; return drawLogin(); }
-  if (pw.length < (up ? 8 : 1)) { LG.err = up ? '비밀번호를 8자 이상 입력하십시오.' : '비밀번호를 입력하십시오.'; return drawLogin(); }
-  const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = '처리 중…';
-  const p = up ? CLOUD.sb.auth.signUp({ email: LG.email, password: pw, options: { data: { nickname: LG.nick || LG.email.split('@')[0] }, emailRedirectTo: location.origin + location.pathname } })
-    : CLOUD.sb.auth.signInWithPassword({ email: LG.email, password: pw });
-  p.then(r => {
-    if (r.error) { const m = r.error.message || ''; LG.err = /Invalid login/i.test(m) ? '이메일 또는 비밀번호가 일치하지 않습니다.' : /already registered/i.test(m) ? '이미 가입한 이메일입니다. 로그인하십시오.' : /confirm/i.test(m) ? '메일 인증을 먼저 완료하십시오.' : '처리하지 못했습니다. 잠시 후 다시 시도하십시오.'; return drawLogin(); }
-    if (up && !r.data.session) { LG.sent = true; return drawLogin(); }
-    LG = null; $('#md').close(); toast(up ? '가입되었습니다. 토큰 30개가 지급되었습니다.' : '로그인되었습니다.');
+/* Google 로그인 화면으로 이동. 실패하면 로그인 창에 이유를 보여 준다 */
+function googleLogin(btn) {
+  if (typeof stashFlow === 'function') stashFlow();
+  try { sessionStorage.setItem('map.loginToast', '1'); } catch (e) {}
+  if (btn) btn.disabled = true;
+  return CLOUD.sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } }).then(r => {
+    if (!r.error) return;
+    try { sessionStorage.removeItem('map.loginToast'); } catch (e) {}
+    if (btn) btn.disabled = false;
+    if (!LG) openLogin();
+    LG.err = 'Google 로그인을 시작하지 못했습니다. 잠시 후 다시 시도하십시오.'; drawLogin();
   });
-});
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-lg="google"]'); if (b && LG) googleLogin(b); });
 $('#md').addEventListener('close', () => { LG = null; });
-function signOut() { CLOUD.sb.auth.signOut().then(() => toast('로그아웃되었습니다.')); }
+function signOut() { CLOUD.sb.auth.signOut().then(r => toast(r && r.error ? '로그아웃하지 못했습니다. 잠시 후 다시 시도하십시오.' : '로그아웃되었습니다.')); }
+
+/* 상단 오른쪽 계정 버튼: 로그아웃 상태에서는 'Google 로그인', 로그인 상태에서는 '로그아웃' */
+function acctBtn() {
+  if (!CLOUD.on) return;
+  let b = $('#acctb');
+  if (!b) { const pb = $('#profb'); if (!pb) return; pb.insertAdjacentHTML('afterend', '<button type="button" class="acctb" id="acctb"></button>'); b = $('#acctb'); b.addEventListener('click', () => { if (signedIn()) signOut(); else googleLogin(b); }); }
+  const name = (CLOUD.profile && CLOUD.profile.nickname) || (CLOUD.user && CLOUD.user.email) || '';
+  b.disabled = false;
+  b.classList.toggle('in', signedIn());
+  b.innerHTML = signedIn() ? '<span class="i" aria-hidden="true">⎋</span><span class="t">로그아웃</span>' : '<span class="g" aria-hidden="true">G</span><span class="t">Google 로그인</span>';
+  b.setAttribute('aria-label', signedIn() ? `로그아웃${name ? ' (' + name + ')' : ''}` : 'Google 계정으로 로그인');
+  b.title = signedIn() ? `${name ? name + ' · ' : ''}눌러서 로그아웃` : 'Google 계정으로 로그인';
+}
 
 /* ---------- 화면 연결 지점 ---------- */
 function installCloudHooks() {
   /* 내 정보 창 위쪽: 로그인 상태 */
   HOOK.profileTop = () => signedIn()
     ? `<div class="acct"><span><b>${esc((CLOUD.profile && CLOUD.profile.nickname) || '내 계정')}</b> 님 · 토큰 ${S.tok}개${CLOUD.user.email ? ` · ${esc(CLOUD.user.email)}` : ''}</span><button type="button" class="btn2" data-acct="out">로그아웃</button></div>`
-    : `<div class="acct"><span>로그인하면 보유 도구와 저장한 견적이 계정에 보관됩니다.</span><button type="button" class="btn gold" data-acct="in">로그인 · 가입</button></div>`;
+    : `<div class="acct"><span>로그인하면 보유 도구와 저장한 견적이 계정에 보관됩니다.</span><button type="button" class="btn gold" data-acct="in">Google 로그인</button></div>`;
   document.addEventListener('click', e => { const b = e.target.closest('[data-acct]'); if (!b) return; if (b.dataset.acct === 'in') openLogin(); else { $('#md').close(); signOut(); } });
   HOOK.savePF = pushProfile;
 
@@ -301,6 +314,42 @@ function installCloudHooks() {
           refreshProfile().then(() => { toast(`결과물이 등록되었습니다. 운영자 확인 후 공개됩니다.${S.tok > before ? ` 토큰 ${S.tok - before}개가 지급되었습니다.` : ''}`); bump($('#mTok'), 'bump'); });
           if (S.step === 'tool') { S.toolId = w.t; DX.cat = 'all'; renderTool(); } else renderDex();
         });
+      });
+    });
+  };
+  /* 결과물 수정: 본인 글만(서버 edit_work 가 확인). 그림을 바꾸면 새 파일을 먼저 올리고, 성공하면 이전 파일을 지운다.
+     그림을 바꾼 공개 결과물은 다시 운영자 확인을 받는다(검토 중) */
+  HOOK.edit = (W, ch) => {
+    if (needLogin('결과물을 고치려면 로그인하십시오.')) return;
+    if (!W.mine) { toast('본인이 올린 결과물만 고칠 수 있습니다.'); return; }
+    const er = (id, m) => { const el = document.getElementById(id); if (el) el.textContent = m; };
+    if ((ch.title || '').trim().length < 5) { er('eTitle', '제목을 5자 이상 입력하십시오.'); return; }
+    const f = ch.file || null;
+    if (f && !IMG_T.includes(f.type)) { toast('PNG, GIF, WEBP 그림만 올릴 수 있습니다.'); return; }
+    if (f && f.size > 10 * 1024 * 1024) { toast('10MB 이하 파일만 올릴 수 있습니다.'); return; }
+    const sb = CLOUD.sb, btn = document.querySelector('#upF button[type=submit]');
+    const busy = on => { if (btn) { btn.disabled = on; btn.textContent = on ? '저장하는 중…' : '수정 저장'; } };
+    const path = f ? `${CLOUD.user.id}/${uuid4()}.${f.type.split('/')[1]}` : null;
+    busy(true);
+    const up = f ? sb.storage.from('works').upload(path, f, { contentType: f.type, upsert: false }) : Promise.resolve({ error: null });
+    up.then(r => {
+      if (r.error) { busy(false); return cloudErr(r.error, '그림을 올리지'); }
+      return sb.rpc('edit_work', { p_id: W.id, p_tool: ch.t, p_cat: ch.cat, p_title: ch.title.trim().slice(0, 40), p_star: ch.star, p_sat: ch.sat, p_how: ch.how, p_tries: Math.min(99, Math.max(0, ch.tries | 0)),
+        p_prompt: (ch.prompt || '').slice(0, 2000), p_note: (ch.note || '').slice(0, 300), p_file_path: path }).then(r2 => {
+        if (r2.error) {
+          busy(false); if (path) sb.storage.from('works').remove([path]);
+          if (/edit_work|function|schema cache/i.test(r2.error.message || '')) { toast('서버에 결과물 수정 기능(009 SQL)이 아직 적용되지 않았습니다. 운영자에게 알려 주십시오.'); return; }
+          return cloudErr(r2.error, '결과물을 고치지');
+        }
+        const res = r2.data || {};
+        if (res.old_path) sb.storage.from('works').remove([res.old_path]);
+        Object.assign(W, { t: ch.t, cat: ch.cat, title: ch.title.trim().slice(0, 40), star: ch.star, sat: ch.sat, how: ch.how, tries: Math.min(99, Math.max(0, ch.tries | 0)), prompt: ch.prompt || '', note: ch.note || '',
+          hasPrompt: !!(ch.prompt || '').trim(), edited: true, detailLoaded: true });
+        if (path) W.img = W.file = pubUrl('works', path);
+        if (res.status === 'pending' && !W.pending) { W.pending = true; W.when = W.when.replace(/ · 검토 중$/, '') + ' · 검토 중'; }
+        toast(res.status === 'pending' && path ? '결과물이 수정되었습니다. 그림을 바꿔서 운영자 확인 후 다시 공개됩니다.' : '결과물이 수정되었습니다.');
+        if (S.step === 'tool') renderTool(); else if (S.step === 'dex') renderDex();
+        openWork(W.id);
       });
     });
   };

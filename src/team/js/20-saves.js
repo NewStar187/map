@@ -1,3 +1,4 @@
+/* 🔒 이 파일 전체가 잠금 대상이다(서버·저장 연결 코드). 담당자(허준성)만 고치며, 고친 뒤에는 npm run lock:update 로 지문(locks.json)을 갱신한다. */
 /* ============================== 견적 저장 · 내 견적 ==============================
    서버 없이도 이 브라우저(localStorage)에 저장한다. 로그인하면 계정(games 표)에 저장하고,
    로그인 전에 저장한 견적은 로그인할 때 계정으로 옮긴다. */
@@ -8,7 +9,7 @@ let GNEW = null, GREN = null;
 function saveLocalGames() { try { localStorage.setItem('map.games', JSON.stringify(GAMES.filter(g => !g.cloudId))); } catch (e) {} }
 /* 지금 견적 조건 전체(직접 만든 장르 포함) */
 function flowSnap() {
-  return { ans: JSON.parse(JSON.stringify(S.ans)), cnt: S.cnt ? Object.assign({}, S.cnt) : null, cntFor: S.cntFor, sub: S.sub ? JSON.parse(JSON.stringify(S.sub)) : null, focus: S.focus.slice(), swap: Object.assign({}, S.swap || {}),
+  return { ans: JSON.parse(JSON.stringify(S.ans)), cnt: S.cnt ? Object.assign({}, S.cnt) : null, cntFor: S.cntFor, chars: S.chars ? S.chars.map(c => ({ name: c.name, anim: c.anim })) : null, focus: S.focus.slice(), swap: Object.assign({}, S.swap || {}),
     genres: QG('genre').opts.filter(o => /^c-/.test(o[0]) && S.ans.genre.includes(o[0])).map(o => ({ id: o[0], label: o[1], desc: o[2], gen: GEN[o[0]], basis: GBASIS[o[0]] })) };
 }
 function flowLoad(f) {
@@ -22,7 +23,7 @@ function flowLoad(f) {
   S.ans = JSON.parse(JSON.stringify(f.ans || S.ans));
   S.ans.genre = S.ans.genre.map(id => remap[id] || id).filter(id => QG('genre').opts.some(o => o[0] === id));
   ['style', 'view', 'budget'].forEach(k => { S.ans[k] = (S.ans[k] || []).filter(id => QG(k).opts.some(o => o[0] === id)); });
-  if (f.cnt) { S.cnt = Object.assign({}, f.cnt); S.cntFor = S.ans.genre.join(','); S.sub = f.sub ? JSON.parse(JSON.stringify(f.sub)) : split(S.cnt.char); }
+  if (f.cnt) { S.cnt = Object.assign({}, f.cnt); S.cntFor = S.ans.genre.join(','); S.chars = Array.isArray(f.chars) ? f.chars.map(c => newChar(c.name, c.anim)) : seedChars(S.cnt.char); }
   S.focus = (f.focus || []).slice(); S.swap = Object.assign({}, f.swap || {});
   ensureCounts();
 }

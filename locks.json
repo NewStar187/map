@@ -1,0 +1,23 @@
+{
+  "src/team/index.html": {
+    "head-slot": "1351a6dc209e933b826934abde30df94f0d585a439441436a8d291e8517f10c5",
+    "skeleton": "60616d6ea00d81dfa7297a91fddf2fc27f5277db81c29f0255546f3fe43174b5",
+    "core": "50b710584eb9f18bf33d7d56fc3da794a1ac033fcfba7ed60d393b7a780cb578",
+    "questions": "af118e98cef4323a4b595113b288925f8f9270ac5091e803cfe2ce811e45a389",
+    "assets-state": "f891b9885815d868b5d78183eefc3d5ffadf8d485c958922bc5732089d26d066",
+    "compute": "bb473c5c55c25b3dc02a51461619fcdb37db18378f6dcb203e60e4b9dde41f4b",
+    "ensure-counts": "52def55bb3b5670a5af54627a00bcec3d3f97fea2c8a6f82417917c31db5185d",
+    "comm-pool": "3206b15ae9e7cd2f7c45f8b556391d4df73e38503a35f2be598a5ff7f90d69f8",
+    "profile-data": "5ca60a275c60a4123c980d4ee984fa9fc980b0092a1bccc6d64e929e5c274d37",
+    "router": "a32c4fa5b97a0424d039e0e32d43c9fbd080d3af72bdda8af8a614f2975d5efe",
+    "modules-slot": "ce3c8cda5bdb179305969a6f62680e56c60cfea9fa4c309b56537acb1a9047e2",
+    "boot": "e5d1198c5b8e89e5427abe8f7150f43b3724d4c0410e5c41dd3f97580ffbac67"
+  },
+  "files": {
+    "src/team/js/05-style.js": "50a5e3d8094ac3ee3fc7c1f85eda1fcdb6beeacc7e7ae992b0d8088653561167",
+    "src/team/js/10-cloud.js": "bdd6798c5e6a905996eb0fcbc5bee8c0c9e204130695454cc06b257108a042b1",
+    "src/team/js/20-saves.js": "303c328761bb0b9e8e7dba699fbcdd092ba6d592c426ee7b7c3e5f7ab6fb3b8e",
+    "src/team/js/40-news.js": "4610393b7d2dc86fe619d13d82037ff605d8ae12a82981fb44cce5f2164690d8",
+    "src/team/js/50-repo.js": "f9bada0109a8f815717692f1b18650b81e75cf861b988e2621e1e8ce05535aa4"
+  }
+}

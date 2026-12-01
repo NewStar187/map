@@ -10,7 +10,8 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
   let fail = 0; const ok = (c, m) => { console.log((c ? 'ok  ' : 'FAIL') + ' ' + m); if (!c) fail++; };
   const db = () => p.evaluate(() => window.__mockdb);
   await p.goto('file://' + tmp); await p.waitForTimeout(500);
-  await p.fill('#email', 'admin@example.com'); await p.fill('#pw', 'right-password'); await p.click('#loginF button'); await p.waitForTimeout(700);
+  ok(!(await p.$('input[type=password]')) && !!(await p.$('#gLogin')), '운영 화면 로그인은 Google 버튼만 있음');
+  await p.evaluate(() => { window.__oauthAuto = true; }); await p.click('#gLogin'); await p.waitForTimeout(700);
   ok((await p.innerText('#who')).includes('운영자로'), '운영자로 로그인됨');
   ok((await p.innerText('#toolRows')).includes('NewGen') && (await p.innerText('#toolRows')).includes('목록만'), '도구 목록에 상태가 보임');
   await p.click('[data-status="newgen|verified"]'); await p.waitForTimeout(400);

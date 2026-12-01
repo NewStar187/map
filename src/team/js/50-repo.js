@@ -1,3 +1,4 @@
+/* 🔒 이 파일 전체가 잠금 대상이다(서버·저장 연결 코드). 담당자(허준성)만 고치며, 고친 뒤에는 npm run lock:update 로 지문(locks.json)을 갱신한다. */
 /* ============================== GitHub 저장소 연결(공통 부분) ==============================
    저장한 견적에 공개 GitHub 저장소를 연결하면, 파일 목록을 읽어 에셋 종류별로 세고 견적 수량과 나란히 보여 준다.
    - 브라우저가 GitHub 공개 API 를 직접 부른다(로그인·토큰 없음, 접속 주소당 시간당 60회).
@@ -32,9 +33,31 @@ function classifyPath(p, conf) {
   if (GH_EXT.text.test(p) && GH_KW.text.test(dir)) return 'text';
   return null;
 }
+/* 캐릭터는 파일이 아니라 '종'으로 센다: 캐릭터 폴더 아래 하위 폴더 하나가 1종, 캐릭터 폴더에 바로 놓인 파일은
+   이름에서 동작·방향·프레임 번호를 뗀 앞부분이 같으면 1종(slime_idle_0.png, slime_walk_1.png → slime) */
+const GH_ANIM = /^(\d+|f\d+|frame\d*|idle|walk|walking|run|running|attack\d*|atk|hit|hurt|jump|fall|die|death|dead|dash|cast|skill\d*|spell|shoot|block|fly|flying|move|moving|roll|crouch|climb|swim|float|spin|land|stand|sit|sleep|talk|emote|sheet|spritesheet|sprites?|anim|animation|up|down|left|right|front|back|side|[nsewlr]|ne|nw|se|sw)$/i;
+function charStem(file) {
+  const t = file.toLowerCase().replace(/\.[^.]+$/, '').split(/[_\-. ]+/).filter(Boolean);
+  while (t.length > 1 && GH_ANIM.test(t[t.length - 1])) t.pop();
+  return t.join('_') || file.toLowerCase();
+}
+function charUnit(p, conf) {
+  const low = p.toLowerCase();
+  if (conf && Array.isArray(conf.char)) for (const pre of conf.char) {
+    const pf = String(pre).toLowerCase().replace(/^\/+/, '').replace(/\/?$/, '/');
+    if (low.startsWith(pf)) { const segs = p.slice(pf.length).split('/').filter(Boolean); return pf + (segs.length > 1 ? segs[0].toLowerCase() : charStem(segs[0] || '')); }
+  }
+  const segs = p.split('/');
+  for (let i = segs.length - 2; i >= 0; i--) if (GH_KW.char.test('/' + segs[i] + '/')) {
+    const base = segs.slice(0, i + 1).join('/').toLowerCase() + '/';
+    return base + (i + 1 < segs.length - 1 ? segs[i + 1].toLowerCase() : charStem(segs[segs.length - 1]));
+  }
+  return segs.slice(0, -1).join('/').toLowerCase() + '/' + charStem(segs[segs.length - 1]);
+}
 function countFiles(paths, conf) {
-  const out = { unsorted: 0, total: 0 }; AS.forEach(a => { out[a.id] = 0; });
-  paths.forEach(p => { const k = classifyPath(p, conf); if (!k) return; out[k] = (out[k] || 0) + 1; out.total++; });
+  const out = { unsorted: 0, total: 0 }, kinds = new Set(); AS.forEach(a => { out[a.id] = 0; });
+  paths.forEach(p => { const k = classifyPath(p, conf); if (!k) return; out[k] = (out[k] || 0) + 1; out.total++; if (k === 'char') kinds.add(charUnit(p, conf)); });
+  out.char_kinds = kinds.size;
   return out;
 }
 async function ghJson(url) {
@@ -73,8 +96,8 @@ HOOK.gameExtra = g => {
   const r = g.repo, cnt = g.snap.cnt || {}, rows = AS.filter(a => (cnt[a.id] || 0) > 0 || (r.scan[a.id] || 0) > 0);
   return `<div class="grepo on"><p class="grh"><a href="https://github.com/${esc(r.owner)}/${esc(r.repo)}" target="_blank" rel="noopener noreferrer">github.com/${esc(r.owner)}/${esc(r.repo)} ↗</a><span>${esc(r.branch)} · ${dateTxt(r.at)} 확인${r.scan.conf ? ' · map-assets.json 기준' : ''}</span>
       <button type="button" class="ghost" data-grscan="${esc(g.id)}" ${busy ? 'disabled' : ''}>${busy ? '확인 중…' : '다시 확인'}</button><button type="button" class="ghost" data-groff="${esc(g.id)}">연결 해제</button></p>
-    <ul class="grrows">${rows.map(a => { const n = r.scan[a.id] || 0, m = cnt[a.id] || 0, pct = m ? Math.min(100, Math.round(n / m * 100)) : n ? 100 : 0; return `<li><span>${a.label}</span><span class="gbar" aria-hidden="true"><i style="width:${pct}%"></i></span><b>파일 ${n}개</b><em>견적 ${m}${a.unit}</em></li>`; }).join('')}</ul>
-    ${hookHTML(g)}
+    <ul class="grrows">${rows.map(a => { const n = r.scan[a.id] || 0, m = cnt[a.id] || 0, have = a.id === 'char' && r.scan.char_kinds != null ? r.scan.char_kinds : n, pct = m ? Math.min(100, Math.round(have / m * 100)) : have ? 100 : 0; return `<li><span>${a.label}</span><span class="gbar" aria-hidden="true"><i style="width:${pct}%"></i></span><b>${a.id === 'char' && r.scan.char_kinds != null ? `${r.scan.char_kinds}종 · 파일 ${n}개` : `파일 ${n}개`}</b><em>견적 ${m}${a.unit}</em></li>`; }).join('')}</ul>
+    ${doneHTML(g)}${hookHTML(g)}
     <p class="grnote">파일 수와 견적 수량은 단위가 다를 수 있습니다(캐릭터 1종에 그림 여러 장 등). 분류하지 못한 그림·모델 ${r.scan.unsorted}개${r.scan.truncated ? ' · 파일이 많아 일부만 셌습니다' : ''}. 폴더를 직접 지정하려면 저장소 맨 위에 map-assets.json 을 두십시오(예: {"char": ["Assets/Characters"]}).</p>${err}</div>`;
 };
 document.addEventListener('submit', e => {
@@ -87,7 +110,27 @@ document.addEventListener('submit', e => {
 document.addEventListener('click', e => {
   const s = e.target.closest('[data-grscan]'), o = e.target.closest('[data-groff]');
   if (s) { const g = GAMES.find(x => x.id === s.dataset.grscan); if (g && g.repo) runScan(g, g.repo); }
-  if (o) { const g = GAMES.find(x => x.id === o.dataset.groff); if (!g) return; g.repo = null; delete GH.err[g.id]; saveRepo(g); toast('저장소 연결을 해제했습니다.'); VIEWS.games(); }
+  if (o) { const g = GAMES.find(x => x.id === o.dataset.groff); if (!g) return; g.repo = null; g.completedAt = null; delete GH.err[g.id]; saveRepo(g); toast('저장소 연결을 해제했습니다.'); VIEWS.games(); }
+});
+
+/* ---------- 프로젝트 완료: 실제 에셋 수를 장르별 권장 수량 보정에 보탠다(010 SQL) ---------- */
+function doneHTML(g) {
+  if (!CLOUD.on || !signedIn() || !g.cloudId || !g.repo || !(g.repo.scan.total > 0)) return '';
+  if (g.completedAt) return `<div class="gdone on"><p><b>프로젝트 완료</b> ${dateTxt(g.completedAt)} · 이 저장소의 실제 에셋 수가 같은 장르의 권장 수량 보정에 반영됩니다.</p><button type="button" class="ghost" data-gdone="${esc(g.id)}" data-v="off">완료 취소</button></div>`;
+  return `<div class="gdone"><p><b>게임을 다 만들었나요?</b> 완료로 표시하면 이 저장소에서 센 실제 에셋 수가 같은 장르를 고르는 다른 이용자의 권장 수량 보정에 쓰입니다. 숫자만 쓰이며 저장소 주소와 계정은 공개되지 않습니다.</p><button type="button" class="btn2" data-gdone="${esc(g.id)}" data-v="on">프로젝트 완료로 표시</button></div>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-gdone]'); if (!b) return;
+  const g = GAMES.find(x => x.id === b.dataset.gdone); if (!g || !g.repo || !signedIn() || !g.cloudId) return;
+  const at = b.dataset.v === 'on' ? new Date().toISOString() : null; b.disabled = true;
+  pushGame(g).then(() => CLOUD.sb.from('game_repos').upsert(repoRow(g, { completed_at: at }))).then(r => {
+    b.disabled = false;
+    if (r && r.error) { if (/completed_at|column/i.test(r.error.message || '')) toast('서버에 프로젝트 완료 기능(010 SQL)이 아직 적용되지 않았습니다. 운영자에게 알려 주십시오.'); else cloudErr(r.error, at ? '완료로 표시하지' : '완료를 취소하지'); return; }
+    g.completedAt = at; saveLocalGames();
+    toast(at ? '프로젝트를 완료로 표시했습니다. 실제 에셋 수가 장르별 권장 수량 보정에 반영됩니다.' : '프로젝트 완료를 취소했습니다.');
+    if (typeof loadGenreStats === 'function') loadGenreStats();
+    if (S.step === 'games') VIEWS.games();
+  });
 });
 
 /* ---------- 즉시 반영(커밋할 때마다 다시 세기) ---------- */
@@ -128,14 +171,16 @@ document.addEventListener('click', e => {
 function pullRepos() {
   if (!signedIn() || Date.now() - GH.pulled < 4000) return;
   GH.pulled = Date.now();
-  CLOUD.sb.from('game_repos').select('game_id,owner,repo,branch,scan,scanned_at,hook_secret,hook_at,hook_error').then(r => {
+  const COLS = 'game_id,owner,repo,branch,scan,scanned_at,hook_secret,hook_at,hook_error', q = cols => CLOUD.sb.from('game_repos').select(cols);
+  q(COLS + ',completed_at').then(r => r.error && /completed_at|column/i.test(r.error.message || '') ? q(COLS) : r).then(r => {
     if (r.error) return;
     let changed = false;
     (r.data || []).forEach(x => {
       const g = GAMES.find(y => y.cloudId === x.game_id); if (!g) return;
       const repo = { owner: x.owner, repo: x.repo, branch: x.branch, scan: x.scan || {}, at: x.scanned_at || (g.repo && g.repo.at) || new Date().toISOString() };
       const hook = x.hook_secret ? { secret: x.hook_secret, at: x.hook_at, error: x.hook_error } : null;
-      if (JSON.stringify([g.repo, g.hook || null]) !== JSON.stringify([repo, hook])) { g.repo = repo; g.hook = hook; changed = true; }
+      const done = x.completed_at || null;
+      if (JSON.stringify([g.repo, g.hook || null, g.completedAt || null]) !== JSON.stringify([repo, hook, done])) { g.repo = repo; g.hook = hook; g.completedAt = done; changed = true; }
     });
     if (changed) { saveLocalGames(); if (S.step === 'games' && !$('#md').open) VIEWS.games(); }
   });

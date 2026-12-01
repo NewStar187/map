@@ -208,3 +208,62 @@ test('GitHub 즉시 반영 SQL(008): 비밀값 칸, 형식 검사, 본인만 읽
   await assert.rejects(as(r.user_id, `update game_repos set hook_secret = 'short' where game_id = $1`, [r.game_id]));
   assert.equal((await as(bob, `select hook_secret from game_repos`)).rows.length, 0);
 });
+
+test('결과물 수정 SQL(009): 본인만 수정, 그림 교체 시 재검토, 재생성 0회, 빈 프롬프트 열람 거절', async () => {
+  const sql = readFileSync(new URL('../supabase/migrations-009-work-edit.sql', import.meta.url), 'utf8');
+  await db.exec('reset role;'); await db.exec(sql); await db.exec(sql);
+  const carol = await user('캐럴'); /* 앞선 검사에서 앨리스가 운영자가 되었으므로 일반 사용자로 검사한다 */
+  assert.equal((await db.query(`select has_prompt from works where id = $1`, [workId])).rows[0].has_prompt, true, '기존 프롬프트가 있으면 있음으로 채워진다');
+  // 재생성 0회로 올릴 수 있다. 프롬프트 없이 올리면 has_prompt 는 false
+  const r0 = await as(carol, `insert into works(user_id, tool_id, cat, cls, title, file_path, star, sat, how, tries) values ($1, 'pixellab', 'obj', 'pixel', '처음 결과 그대로 쓴 슬라임', $2, 4, 'meet', 'as', 0) returning id`, [carol, carol + '/s.png']);
+  const w2 = r0.rows[0].id;
+  await as(carol, `insert into work_details(work_id, prompt, note) values ($1, '   ', null)`, [w2]);
+  await db.query(`update works set status = 'visible' where id = $1`, [w2]);
+  assert.equal((await db.query(`select has_prompt, tries from works where id = $1`, [w2])).rows[0].has_prompt, false);
+  // 빈 프롬프트는 토큰을 빼지 않고 거절
+  const before = await tokens(bob);
+  await assert.rejects(as(bob, `select unlock('work', $1)`, [w2]), /NO_PROMPT/);
+  assert.equal(await tokens(bob), before);
+  // 남의 결과물은 수정할 수 없다
+  await assert.rejects(as(bob, `select edit_work($1, 'pixellab', 'obj', '남이 고친 제목입니다', 1, 'under', 'as', 1, 'x', null, null)`, [w2]), /NOT_OWNER/);
+  await assert.rejects(as(null, `select edit_work($1, 'pixellab', 'obj', '로그인 없이 고친 제목', 1, 'under', 'as', 1, 'x', null, null)`, [w2]));
+  // 본인은 글을 고칠 수 있고, 프롬프트를 채우면 has_prompt 가 켜진다. 그림을 안 바꾸면 공개 상태 유지
+  let e = (await as(carol, `select edit_work($1, 'pixellab', 'obj', '고친 슬라임 제목', 5, 'over', 'aiedit', 2, '32x32 slime bounce', '메모', null) as r`, [w2])).rows[0].r;
+  assert.equal(e.status, 'visible'); assert.equal(e.old_path, null);
+  let row = (await db.query(`select title, star, tries, has_prompt, edited_at from works where id = $1`, [w2])).rows[0];
+  assert.equal(row.title, '고친 슬라임 제목'); assert.equal(row.tries, 2); assert.equal(row.has_prompt, true); assert.ok(row.edited_at);
+  assert.equal((await db.query(`select prompt, note from work_details where work_id = $1`, [w2])).rows[0].prompt, '32x32 slime bounce');
+  // 그림을 바꾸면 검토 중으로 돌아가고 이전 경로를 돌려준다. 남의 폴더 경로는 거절
+  await assert.rejects(as(carol, `select edit_work($1, 'pixellab', 'obj', '고친 슬라임 제목', 5, 'over', 'aiedit', 2, 'p', null, $2)`, [w2, bob + '/x.png']), /BAD_FILE/);
+  e = (await as(carol, `select edit_work($1, 'pixellab', 'obj', '고친 슬라임 제목', 5, 'over', 'aiedit', 2, 'p', null, $2) as r`, [w2, carol + '/s2.png'])).rows[0].r;
+  assert.equal(e.status, 'pending'); assert.equal(e.old_path, carol + '/s.png');
+  // 표 직접 수정은 여전히 막혀 있다(운영자만)
+  const u = await as(carol, `update works set status = 'visible' where id = $1 returning id`, [w2]);
+  assert.equal(u.rows.length, 0);
+  await assert.rejects(as(carol, `insert into works(user_id, tool_id, cat, title, file_path, star, sat, tries) values ($1, 'pixellab', 'obj', '재생성 횟수 범위 밖', 'z.png', 3, 'meet', 100)`, [carol]));
+});
+
+test('장르 보정 SQL(010): 완료 프로젝트만, 계정·장르당 하나, 캐릭터는 종 수, 중앙값', async () => {
+  const sql = readFileSync(new URL('../supabase/migrations-010-genre-stats.sql', import.meta.url), 'utf8');
+  await db.exec('reset role;'); await db.exec(sql); await db.exec(sql);
+  const mk = async (uid, genre, scan, done, ago = 0) => {
+    const g = (await as(uid, `insert into games(user_id, name, quote_kind, setup, picks, qty, data) values ($1, '완료 검사', 'one', '{}', '{}', '{}', $2) returning id`, [uid, { v: 'team1', snap: { ans: { genre } } }])).rows[0].id;
+    await as(uid, `insert into game_repos(game_id, user_id, owner, repo, branch, scan, completed_at) values ($1, $2, 'me', 'game', 'main', $3, $4)`, [g, uid, scan, done ? new Date(Date.now() - ago * 1000).toISOString() : null]);
+    return g;
+  };
+  const u1 = await user('완료1'), u2 = await user('완료2'), u3 = await user('완료3'), u4 = await user('미완료');
+  await mk(u1, ['roguelike', 'action'], { total: 100, char: 40, char_kinds: 10, ui: 30, sfx: 20, text: 3 }, true, 100); // 예전 완료(같은 계정의 최신 것에 밀림)
+  await mk(u1, ['roguelike'], { total: 100, char: 60, char_kinds: 12, ui: 50, sfx: 40, text: 0 }, true, 1);
+  await mk(u2, ['roguelike', 'c-1'], { total: 80, char: 30, char_kinds: 20, ui: 10, sfx: 30 }, true);
+  await mk(u3, ['roguelike'], { total: 50, char: 25, ui: 9000, sfx: 10 }, true);                      // 예전 형식(char_kinds 없음), 비정상 UI 값
+  await mk(u4, ['roguelike'], { total: 70, char: 30, char_kinds: 99, ui: 99, sfx: 99 }, false);           // 완료 안 함
+  const rows = (await as(null, `select genre, asset, n, median from genre_asset_stats() order by genre, asset`)).rows;
+  const get = (g, a) => rows.find((r) => r.genre === g && r.asset === a);
+  assert.deepEqual([get('roguelike', 'char').n, +get('roguelike', 'char').median], [2, 16], '캐릭터 종 수 12·20 의 중앙값, char_kinds 없는 예전 기록은 뺀다');
+  assert.deepEqual([get('roguelike', 'ui').n, +get('roguelike', 'ui').median], [2, 30], 'UI 50·10, 5000 초과는 뺀다');
+  assert.deepEqual([get('roguelike', 'sfx').n, +get('roguelike', 'sfx').median], [3, 30], '효과음 40·30·10');
+  assert.equal(+get('roguelike', 'text').median, 0);
+  assert.equal(get('action', 'char').n, 1, '여러 장르 프로젝트는 모든 장르에 반영');
+  assert.ok(!rows.some((r) => r.genre.startsWith('c-')), '직접 만든 장르는 빼고 센다');
+  assert.ok(!JSON.stringify(rows).includes(u1), '누가 올렸는지는 내보내지 않는다');
+});

@@ -1,11 +1,45 @@
 <!DOCTYPE html>
+<!--
+================================================================================
+ MAP 팀 화면 원본 — 사람과 AI(ChatGPT·Claude·Gemini·Copilot·Cursor 등) 모두 먼저 읽을 것
+================================================================================
+ 이 파일은 견적 서비스의 핵심 구조(질문 순서, 에셋·캐릭터 상태, 견적 계산, 도구 풀,
+ 화면 이동, 서버 연결 지점)를 담고 있다. 아래 규칙을 지키지 않은 수정은 통합 단계에서
+ 자동으로 되돌려지거나, 배포(빌드)가 멈춘다.
+
+ 1. 🔒 LOCK 영역은 고치지 않는다.
+    스크립트·스타일에서는 /* 🔒 LOCK:이름 */ 와 /* 🔒 END:이름 */ 로, HTML 에서는 같은 글자를
+    HTML 주석으로 감싸 표시한다. 두 표시 사이의 내용, 그리고 표시 줄 자체를 고치거나 지우거나
+    옮기지 않는다.
+    - 빌드(build.mjs)가 잠금 영역의 지문(locks.json)을 대조하여, 다르면 배포를 멈춘다.
+    - 팀원이 보낸 파일을 합칠 때(tools/team-merge.mjs) 잠금 영역은 원본으로 되돌린다.
+ 2. ✏️ ZONE 영역은 새 기능을 넣는 자리다. 튜토리얼은 ZONE:tutorial*, 커뮤니티는
+    ZONE:community* 에 넣는다. 잠금 표시가 없는 나머지(스타일, 화면 그리기 함수, 아이콘)는
+    디자인을 위해 고쳐도 된다.
+ 3. 화면을 고칠 때도 다음 이름은 바꾸지 않는다.
+    - 함수 이름: go, render*, hud, nav, toast, compute, ensureCounts, slotUpdate
+    - 요소 id: main, nav, toast, md, mdIn, skip, peek, bgCv, map
+    - 버튼의 data-속성(data-go, data-opt, data-tool, data-work, data-canim 등): 잠긴 이동 코드가
+      이 이름으로 동작을 찾는다. 새 버튼에는 새 이름을 쓰고 처리 코드는 ZONE 에 둔다.
+ 4. 기존 동작에 무언가를 더할 때는 덮어쓰지 말고 감싼다.
+      const _old = HOOK.homeItems; HOOK.homeItems = () => [...(_old ? _old() : []), [...]];
+    새 화면은 VIEWS.이름 = () => { … } 로 등록하면 go('이름') 으로 열린다.
+ 5. 파일 전체를 다시 쓰거나, 들여쓰기·줄바꿈·따옴표를 일괄 정리하지 않는다.
+    바뀐 줄만 바뀌어야 여러 팀의 수정을 한 파일로 합칠 수 있다.
+ 6. __POOL__, __MODULES__, __HEAD__ 라고 적힌 자리 표시는 빌드가 채우는 자리이므로 그대로 둔다.
+ 7. 잠금 영역을 바꿔야 하는 이유가 생기면 직접 고치지 말고 담당자(허준성)에게 요청한다.
+    담당자가 승인하여 바꾼 뒤에는 npm run lock:update 로 지문을 갱신한다.
+================================================================================
+-->
 <html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MAP · My Asset Preset</title>
 <meta name="description" content="게임 정보와 에셋을 고르면 필요한 AI 도구 조합과 월 비용을 견적서로 안내합니다.">
+<!-- 🔒 LOCK:head-slot -->
 <!--__HEAD__-->
+<!-- 🔒 END:head-slot -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
@@ -226,11 +260,8 @@ main{max-width:1180px;margin:0 auto;padding:36px 24px 120px}
 .toast{position:fixed;left:50%;bottom:96px;z-index:30;transform:translate(-50%,20px);opacity:0;padding:12px 18px;border-radius:12px;background:#100e19;border:2px solid var(--accent);font-size:15px;transition:opacity .2s,transform .2s;pointer-events:none;max-width:calc(100vw - 32px)}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 
-/* 캐릭터 칸: 주인공·적·보스·사물로 나눠 고른다 */
+/* 캐릭터 칸: 가로 한 줄을 다 쓴다 */
 .slot.wide{grid-column:1/-1}
-.subs{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
-.sub{display:grid;gap:6px;padding:10px;border-radius:12px;background:#17142a}
-.sub span{font-size:14px;font-weight:600;color:var(--muted)}
 
 /* 정산서 위: 이번 견적으로 만들 캐릭터 무대 */
 .cast{display:grid;gap:12px;margin-bottom:26px}
@@ -394,6 +425,27 @@ dialog.md::backdrop{background:rgba(6,5,10,.72)}
 #bgCv{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:none;pointer-events:none}
 body.home #bgCv{display:block}
 body.home #map{visibility:hidden}
+/* 에셋 화면: 캐릭터 목록 */
+.cbody{display:grid;gap:12px}
+.clist{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:420px;overflow-y:auto}
+.clist li{display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 8px;border-radius:10px;background:rgba(0,0,0,.22)}
+.clist .cnone{display:block;color:var(--muted);font-size:14px;padding:10px}
+.cspr{display:grid;place-items:center;width:44px;height:44px;border-radius:8px;background:#221d3a;overflow:hidden}.cspr canvas{max-width:40px;max-height:40px}
+.cname{min-height:38px;padding:6px 10px}
+.canim button,.cadd .seg button{min-height:34px;padding:0 10px;font-size:13px}
+.cdel{width:34px;height:34px;border-radius:8px;border:0;background:#2a2545;color:var(--muted)}.cdel:hover{background:#3a1d25;color:var(--mult)}
+.cadd{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;border-radius:10px;border:2px dashed var(--rim2)}
+.cadd input{flex:1 1 180px;min-height:40px}
+@media (max-width:640px){.clist li{grid-template-columns:40px minmax(0,1fr) auto}.clist .cspr{grid-area:1/1}.clist .cname{grid-area:1/2}.clist .cdel{grid-area:1/3}.clist .canim{grid-area:2/1/3/4}}
+/* 견적서: 캐릭터 예시 */
+.clist2{display:flex;flex-wrap:wrap;gap:14px 18px;align-items:flex-end;justify-content:center}
+.cfig{margin:0;display:grid;justify-items:center;gap:6px}
+.cfig figcaption{font-size:13px;font-weight:700;color:var(--text);text-align:center;line-height:1.3}.cfig figcaption small{display:block;font-weight:500;color:var(--muted);font-size:11.5px}
+/* 1~4단계 오른쪽 [게임 정보] */
+.greads{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:6px}
+.greads li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;padding:7px 10px;border-radius:8px;background:rgba(255,255,255,.04);font-size:13.5px;line-height:1.45;color:var(--muted)}
+.greads li b{color:var(--text)}.greads li.now{background:rgba(169,155,255,.14);box-shadow:inset 0 0 0 2px rgba(169,155,255,.45)}
+.kpis.two{grid-template-columns:1fr 1fr}
 body.home{background:#140f2b}
 main{position:relative;z-index:1}
 .ts{position:relative;min-height:calc(100vh - 150px);display:grid;justify-items:center;align-content:start;gap:10px;text-align:center;padding:1vh 0 200px}
@@ -589,7 +641,7 @@ body:not(.home){background:#0f0b20}
 .press2{font-size:14px;font-weight:600;color:#e2dcf7;text-shadow:0 2px 0 #120d27}
 @media (pointer:coarse){.press2{display:none}}
 
-/* 1단계 한 장씩: 위에 단계 버튼, 왼쪽 칸, 오른쪽 '견적 변동 사항'와 AI 도우미 */
+/* 1~4단계 한 장씩: 위에 단계 버튼, 왼쪽 칸, 오른쪽 [게임 정보] */
 .qsteps{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:-8px 0 18px;padding:0}
 .qs{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:center;min-width:170px;max-width:240px;min-height:52px;padding:6px 14px 6px 8px;border:0;border-radius:10px;background:rgba(17,13,36,.92);box-shadow:inset 0 0 0 2px #3d3560;color:var(--muted);text-align:left;font-size:15px;font-weight:700}
 .qs b{grid-row:span 2;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:#3d3560;color:#fff}
@@ -668,23 +720,11 @@ body:not(.home){background:#0f0b20}
 .cf button:disabled,.cf input:disabled{opacity:.55}
 @media (max-width:1000px){.qlay{grid-template-columns:minmax(0,1fr)}.qside{position:static}}
 .hr{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;min-width:0}
-.aibtn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 16px;border-radius:999px;border:0;background:linear-gradient(100deg,#8f7ff0,#5aa9ff 60%,#5cd6c2);color:#fff;font-weight:700;font-size:15px;box-shadow:0 3px 0 #3a2f8a;transition:transform .12s}
-.aibtn:hover{transform:translateY(-1px)}.aibtn.on{box-shadow:0 0 0 3px rgba(255,200,87,.6),0 3px 0 #3a2f8a}
-.aibtn span[aria-hidden]{font-size:16px}
-.aid{position:fixed;top:0;right:0;bottom:0;z-index:40;width:min(420px,100%);display:flex;flex-direction:column;background:#120e26;border-left:4px solid var(--pf);box-shadow:-18px 0 40px rgba(0,0,0,.5);transform:translateX(105%);transition:transform .28s cubic-bezier(.2,.9,.3,1);visibility:hidden}
-.aid.open{transform:none;visibility:visible}
-.aid-h{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:16px 16px 12px;border-bottom:2px solid #2c2552}
-.aid-h b{display:block;font-size:18px}.aid-h b span{color:var(--gold)}
-.aid-h small{display:block;font-size:13.5px;color:var(--muted);margin-top:2px}
-.aid .chat{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding:14px 16px 16px}
-.aid .clog{flex:1;max-height:none;align-content:start}
-.aihint{display:block;min-height:48px;padding:10px 14px;border-radius:10px;border:2px dashed #4a4180;background:rgba(17,13,36,.85);color:var(--muted);font-size:14.5px;text-align:left}
-.aihint b{color:#fff}.aihint span{color:var(--gold)}.aihint:hover{border-color:var(--accent);color:var(--text)}
 .wtiles .tdel{position:absolute;top:6px;right:6px;z-index:2;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;border:0;background:rgba(17,13,36,.85);color:var(--muted);font-size:14px;box-shadow:inset 0 0 0 1.5px #4a4180}
 .wtiles .tdel:hover{color:#fff;background:var(--mult)}
 .wtiles .tcell:has(.tdel) .ck{right:30px}
 .ngerr{min-height:1.2em;font-size:14px;color:var(--mult)}
-@media (max-width:620px){.aibtn{padding:0 12px}.aibtn .t{display:none}.profb{padding:0 10px}.profb .t{display:none}.hr{width:100%}}
+@media (max-width:620px){.profb{padding:0 10px}.profb .t{display:none}.hr{width:100%}}
 @media (max-width:620px){.wtiles .tcell{width:auto}.qs{min-width:calc(50% - 4px);max-width:none;flex:1}.wtiles{grid-template-columns:minmax(0,1fr)}.kpi b{font-size:16px}}
 
 
@@ -834,31 +874,131 @@ body:not(.home){background:#0f0b20}
   .qtitle{font-size:32px}
 }
 @media (max-width:620px){
-  .hud{padding:10px 16px}.map .path{width:16px}.map li span.t{display:none}
+  .hud{padding:10px 16px}.map{gap:2px}.map li{gap:2px}.map .path{width:10px}.mapb{padding:2px;min-width:36px;justify-content:center}.map li span.t{display:none}
   main{padding:24px 16px 120px}
   .hand,.pcards{grid-template-columns:repeat(2,minmax(0,1fr))}
   .card{min-height:180px}
   .nav{padding:12px 16px}.nav .note{display:none}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* ✏️ ZONE:tutorial-css */
+/* 튜토리얼 화면 스타일: 안내원 슬라임 대화창 + 짚는 곳만 밝게 남기는 덮개 */
+.tut[hidden]{display:none}
+.tut-dim{position:fixed;z-index:35;background:rgba(10,8,18,.7);transition:background .25s}
+.tut.act .tut-dim{background:rgba(10,8,18,.4);pointer-events:none}
+.tut.ask .tut-dim,.tut.ask .tut-ring{display:none}
+.tut.clear .tut-dim{display:none}
+.tut-ring{position:fixed;z-index:36;border:3px solid var(--gold);border-radius:14px;box-shadow:0 0 0 4px rgba(255,200,87,.2);animation:tutRing 1.4s ease-in-out infinite;transition:left .25s,top .25s,width .25s,height .25s}
+.tut.act .tut-ring{pointer-events:none}
+.tut.noring .tut-ring{display:none}
+@keyframes tutRing{50%{box-shadow:0 0 0 10px rgba(255,200,87,.05)}}
+.tut-box{position:fixed;z-index:45;left:50%;bottom:18px;transform:translateX(-50%);width:min(620px,calc(100vw - 24px));display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:start;padding:14px 16px 14px 14px;border-radius:16px;background:#100e19;border:3px solid var(--gold);box-shadow:0 14px 34px rgba(0,0,0,.55);color:var(--text)}
+.tut-box.top{bottom:auto;top:14px}
+.tut-face{display:grid;place-items:center;width:76px;height:76px;border-radius:12px;background:var(--table2);border:2px solid var(--rim2)}
+.tut-face canvas{width:60px;height:60px;image-rendering:pixelated;animation:tutHop 1.6s ease-in-out infinite;transform-origin:50% 100%}
+@keyframes tutHop{0%,100%{transform:translateY(0) scale(1,1)}40%{transform:translateY(-5px) scale(.96,1.05)}60%{transform:translateY(0) scale(1.07,.93)}}
+.tut-name{display:flex;align-items:baseline;gap:8px;padding-right:30px;font-size:13.5px;font-weight:700;color:var(--gold)}
+.tut-name small{font-weight:500;color:var(--dim)}
+.tut-say{margin-top:4px;min-height:3.2em;font-size:16px;line-height:1.65;cursor:pointer}
+.tut-say .car{display:inline-block;width:8px;height:1em;margin-left:2px;vertical-align:-2px;background:var(--gold);animation:tutCar .8s steps(1) infinite}
+@keyframes tutCar{50%{opacity:0}}
+.tut-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.tut-acts .sp{flex:1}
+.tut-acts .hint{font-size:13.5px;color:var(--muted)}
+.tut-b{min-height:40px;padding:0 16px;border-radius:10px;border:2px solid var(--rim2);background:var(--table2);color:var(--text);font-size:14.5px;font-weight:600}
+.tut-b:hover{border-color:var(--accent)}
+.tut-b.main{background:var(--gold);border-color:var(--gold);color:var(--ink)}
+.tut-b.main:hover{background:#ffd47a}
+.tut-x{position:absolute;top:8px;right:8px;width:34px;height:34px;border:0;border-radius:8px;background:none;color:var(--muted);font-size:18px;line-height:1}
+.tut-x:hover{color:var(--text);background:var(--table2)}
+body.tut-on .toast,body.tut-on .peek{z-index:44}
+@media (max-width:640px){
+  .tut-box{grid-template-columns:minmax(0,1fr);gap:4px;padding:12px 14px;bottom:10px}
+  .tut-box.top{top:10px}
+  .tut-face{position:absolute;top:-34px;left:12px;width:54px;height:54px}
+  .tut-face canvas{width:42px;height:42px}
+  .tut-name{padding-left:62px}
+  .tut-say{font-size:15px;min-height:4.8em}
+  .tut-b{min-height:40px;padding:0 12px;font-size:14px}
+}
+/* ✏️ END:tutorial-css */
+/* ✏️ ZONE:community-css */
+/* 커뮤니티 화면에 새로 더하는 스타일. 기존 커뮤니티 규칙(.dex, .tcard, .feed 등)은 위쪽 '도구 도감(커뮤니티)' 부분에 있으며 그 자리에서 고쳐도 된다 */
+/* 커뮤니티 v1: 결과물 그리드 + 종류별 인기 도구 */
+.cm-head{margin-bottom:22px}.cm-head .qtitle{font-size:36px}
+.cm-bar{gap:12px;margin-bottom:24px}
+.cm-check{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;color:var(--muted);cursor:pointer}
+.cm-check input{width:18px;height:18px;margin:0;accent-color:var(--gold)}
+.cm-search{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:12px;border:2px solid var(--rim2);background:var(--table2);color:var(--dim)}
+.cm-search svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}
+.cm-search input{width:150px;border:0;outline:none;background:none;color:var(--text);font:inherit;font-size:14px}
+.cm-body{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}
+.cm-grid{flex:999 1 560px;min-width:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:20px}
+.cm-wc{border-radius:16px;border:1px solid var(--rim2)}
+.cm-thw{position:relative;display:block}
+.cm-pill{position:absolute;top:12px;left:12px;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:rgba(21,18,31,.85)}
+.cm-wc .wb{gap:8px;padding:14px 16px 16px}
+.cm-wc .wb b{font-size:16px}
+.cm-wmeta{display:flex;align-items:center;gap:8px;font-size:13px}
+.cm-wmeta strong{color:var(--text)}
+.cm-wmeta .star{margin-left:auto}
+.cm-by{font-size:12.5px;color:var(--dim)}
+.cm-ok{font-style:normal;font-size:11.5px;font-weight:700;padding:1px 7px;border-radius:6px;background:#1d3a2b;color:var(--good);white-space:nowrap}
+.cm-upcard{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:260px;padding:20px;border-radius:16px;border:2px dashed var(--rim2);background:none;color:var(--muted);font-size:13px;text-align:center}
+.cm-upcard b{font-size:15px;color:var(--text)}.cm-upcard .cm-plus{font-size:30px;line-height:1}
+.cm-upcard:hover{border-color:var(--gold)}
+.cm-empty{grid-column:1/-1;padding:32px;text-align:center;color:var(--dim)}
+.cm-side{flex:1 1 280px;max-width:340px;display:flex;flex-direction:column;gap:18px}
+.cm-box{display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:16px;background:var(--table2);border:1px solid var(--rim2)}
+.cm-boxh{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:var(--dim)}
+.cm-boxh h2{font-size:17px;color:var(--text)}
+.cm-rank{list-style:none;margin:0;padding:0}
+.cm-rank button{display:flex;align-items:center;gap:12px;width:100%;padding:10px 4px;border:0;border-bottom:1px solid var(--rim);background:none;text-align:left}
+.cm-rank button:hover b{color:var(--gold)}
+.cm-rank .n{width:16px;font-weight:700;color:var(--gold)}
+.cm-rank .who{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:15px}
+.cm-rank small{font-size:12px;color:var(--dim)}
+.cm-rank .sc{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:14px}
+.cm-note{font-size:12px;line-height:1.6;color:var(--dim)}
+.cm-more{display:flex;justify-content:center;padding:16px}
+@media (max-width:640px){.cm-side{max-width:none}.cm-search input{width:110px}.cm-head .qtitle{font-size:28px}}
+/* ✏️ END:community-css */
 </style>
 </head>
 <body>
+<!-- 🔒 LOCK:skeleton -->
 <canvas id="bgCv" aria-hidden="true"></canvas>
 <header class="hud">
   <div class="hl"><button type="button" class="logo" data-go="home" aria-label="MAP 처음 화면으로"><i aria-hidden="true">M</i>MAP</button><button type="button" class="homeb" id="homeb" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg>처음 화면</button></div>
   <ol class="map" id="map" aria-label="진행 단계"></ol>
-  <div class="hr"><div class="meters" id="meters"></div><button type="button" class="profb" id="profb" data-prof title="이미 쓰는 도구 등 내 정보"><span aria-hidden="true">👤</span><span class="t">내 정보</span></button><button type="button" class="aibtn" id="aibtn" aria-expanded="false" aria-controls="aid" title="AI 도우미 열기 · Esc로 닫기"><span aria-hidden="true">✦</span><span class="t">AI 도우미</span></button></div>
+  <div class="hr"><div class="meters" id="meters"></div><button type="button" class="profb" id="profb" data-prof title="이미 쓰는 도구 등 내 정보"><span aria-hidden="true">👤</span><span class="t">내 정보</span></button></div>
 </header>
 <main id="main" aria-live="polite"></main>
 <div class="nav" id="nav"></div>
 <button type="button" class="skip" id="skip"><span aria-hidden="true">▶▶</span>연출 건너뛰기</button>
 <div class="toast" id="toast" role="status"></div>
-<aside class="aid" id="aid" aria-label="AI 도우미" inert><div class="aid-h"><div><b><span aria-hidden="true">✦</span> AI 도우미</b><small>게임 설명으로 항목 선택, 장르 등록, 보유 도구 등록을 지원합니다</small></div><button type="button" class="x" data-aiclose aria-label="AI 도우미 닫기">×</button></div><section class="chat" id="chat"></section></aside>
 <div class="peek" id="peek" role="tooltip"><span class="rec" aria-hidden="true">미리보기</span><canvas id="peekCv" width="160" height="100" aria-hidden="true"></canvas><h3 id="peekT"></h3><span class="ex" id="peekE"></span><p id="peekP"></p></div>
 <dialog class="md" id="md" aria-labelledby="mdT"><div class="md-in" id="mdIn"></div></dialog>
+<!-- 🔒 END:skeleton -->
+<!-- ✏️ ZONE:tutorial-html -->
+<!-- 튜토리얼에 필요한 고정 요소(덮개·말풍선 틀 등)는 여기에 둔다. 화면마다 바뀌는 내용은 스크립트의 ZONE:tutorial 에서 그린다 -->
+<div class="tut" id="tut" hidden>
+  <div class="tut-dim" data-dim="t"></div><div class="tut-dim" data-dim="b"></div><div class="tut-dim" data-dim="l"></div><div class="tut-dim" data-dim="r"></div>
+  <div class="tut-ring" aria-hidden="true"></div>
+  <section class="tut-box" role="dialog" aria-labelledby="tutName">
+    <div class="tut-face" aria-hidden="true"><canvas id="tutFace" width="16" height="16"></canvas></div>
+    <div>
+      <p class="tut-name" id="tutName">안내원 슬라임 <small id="tutStep"></small></p>
+      <p class="tut-say" id="tutSay"><span id="tutType" aria-hidden="true"></span><span class="sr" id="tutSr" aria-live="polite"></span></p>
+      <div class="tut-acts" id="tutActs"></div>
+    </div>
+    <button type="button" class="tut-x" data-tut="quit" aria-label="튜토리얼 끝내기">✕</button>
+  </section>
+</div>
+<!-- ✏️ END:tutorial-html -->
 
 <script>
+/* 🔒 LOCK:core */
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
@@ -868,6 +1008,7 @@ const HOOK = {}, VIEWS = {};
 const TOKR = { upload: 2, review: 1, unlock: 1 };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmtW = n => n.toLocaleString('ko-KR') + '원';
+/* 🔒 END:core */
 
 /* ---------- 아이콘(선 그림) ---------- */
 const coins = n => { let s = ''; for (let k = 0; k < n; k++) { const y = 18 - k * 3; s += `<ellipse cx="12" cy="${y}" rx="6" ry="2.2"/>`; } return s; };
@@ -1021,9 +1162,10 @@ const icoTag = (id, cls = '') => `<canvas class="ico ${cls} ${STYLE_IC[id] && !/
 function paintIcos(root = document) { root.querySelectorAll('canvas[data-ico]:not([data-done])').forEach(c => { const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(getIco(c.dataset.ico), 0, 0, c.width, c.height); c.dataset.done = 1; }); }
 const assetIdOf = label => (AS.find(x => x.label === label) || {}).id;
 
+/* 🔒 LOCK:questions */
 /* ---------- 질문(1페이지) ---------- */
 const QS = [
-  { id: 'genre', short: '장르', multi: true, title: '게임 장르 선택', sub: '해당하는 장르를 모두 선택하십시오. 목록에 없는 장르는 직접 등록하거나 AI 도우미를 통해 추가할 수 있습니다.', well: '#dcd5f7', opts: [
+  { id: 'genre', short: '장르', multi: true, title: '게임 장르 선택', sub: '해당하는 장르를 모두 선택하십시오. 목록에 없는 장르는 직접 등록할 수 있습니다.', well: '#dcd5f7', opts: [
     ['platformer', '플랫포머', '점프로 발판을 넘는 게임'], ['action', '액션', '빠른 전투가 중심'], ['roguelike', '로그라이크', '사망 시 재시작, 매번 다른 맵'], ['rpg', 'RPG', '성장과 이야기 진행 중심'],
     ['puzzle', '퍼즐', '규칙을 풀어 나가는 게임'], ['vn', '비주얼 노벨', '그림과 대사로 읽는 이야기'], ['sim', '시뮬레이션·경영', '가게·도시 운영 및 성장'], ['strategy', '전략·디펜스', '배치와 판단으로 승리'],
     ['rhythm', '리듬', '박자에 맞춰 입력'], ['shooting', '슈팅', '쏘고 피하는 게임'], ['horror', '호러·어드벤처', '탐험하며 단서 수집'], ['card', '카드·덱빌딩', '카드를 모아 덱 구성'],
@@ -1039,9 +1181,13 @@ const QS = [
     ['b0', '0원', '무료 도구 및 직접 제작만'], ['b1', '1만 원', '유료 도구 1개 수준'], ['b3', '3만 원', '유료 도구 2~3개 수준'], ['b5', '5만 원', '여유 있는 구성'], ['b10', '10만 원', '고급 구성까지'], ['bq', '미정', '월 5만 원 기준으로 산정']] }
 
 ];
+/* 질문 순서: 예산 → 장르 → 그림체 → 시점(그다음 5단계가 에셋 구성) */
+QS.unshift(...QS.splice(QS.findIndex(q => q.id === 'budget'), 1));
 const QG = id => QS.find(q => q.id === id);
 const labelOf = (qid, id) => { const q = QS.find(x => x.id === qid); const o = q && q.opts.find(x => x[0] === id); return o ? o[1] : id; };
+/* 🔒 END:questions */
 
+/* 🔒 LOCK:assets-state */
 /* ---------- 에셋(2페이지) ---------- */
 const AS = [
   { id: 'char', label: '캐릭터', unit: '종', step: 1, desc: '주인공, 적, 보스, 움직이는 사물' },
@@ -1057,17 +1203,47 @@ const GEN = {
   puzzle: { char: 2, ui: 40 }, vn: { char: 6, illus: 20, bgm: 6, text: 1 }, sim: { char: 8, bg: 4, ui: 60 }, strategy: { char: 12, ui: 50 }, rhythm: { ui: 30, bgm: 10 },
   shooting: { char: 16, sfx: 50 }, horror: { char: 6, bg: 6, sfx: 40, text: 1 }, card: { illus: 30, ui: 60 }, survival: { char: 10, bg: 5, ui: 50 }, sports: { char: 8, ui: 40 }
 };
-function defaultCounts(genre) { if (!genre.length) return { char: 0, bg: 0, ui: 0, illus: 0, sfx: 0, bgm: 0, text: 0 }; const c = { char: 6, bg: 3, ui: 30, illus: 2, sfx: 25, bgm: 3, text: 0 }; genre.forEach(id => { const m = GEN[id]; if (m) for (const k in m) c[k] = Math.max(c[k], m[k]); }); return c; }
+/* 완료 프로젝트 보정: 서버(genre_asset_stats)가 장르·에셋 종류별로 실제 에셋 수의 중앙값(med)과 프로젝트 수(n)를 준다.
+   기본 수량을 프로젝트 GPRIOR 개만큼의 무게로 두고 실제 값과 섞는다. 프로젝트가 적으면 기본 수량에 가깝고, 쌓일수록 실제 값으로 옮겨 간다 */
+const GSTAT = {}, GPRIOR = 3;
+const GDEF = { char: 6, bg: 3, ui: 30, illus: 2, sfx: 25, bgm: 3, text: 0 };
+function genreCount(id, k) {
+  const m = GEN[id] || {}, base = Math.max(GDEF[k], m[k] ?? 0), st = GSTAT[id] && GSTAT[id][k];
+  if (!st || !(st.n > 0) || !Number.isFinite(st.med)) return base;
+  const v = (base * GPRIOR + st.med * st.n) / (GPRIOR + st.n), step = (AS.find(a => a.id === k) || {}).step || 1;
+  return k === 'text' ? (v >= 0.5 ? 1 : 0) : Math.max(0, Math.round(v / step) * step);
+}
+function defaultCounts(genre) { if (!genre.length) return { char: 0, bg: 0, ui: 0, illus: 0, sfx: 0, bgm: 0, text: 0 }; const c = {}; for (const k in GDEF) c[k] = Math.max(...genre.map(id => genreCount(id, k))); return c; }
+/* 고른 장르마다 보정에 쓰인 완료 프로젝트 수(에셋 종류 가운데 가장 많은 값) */
+const genreN = id => Math.max(0, ...Object.values(GSTAT[id] || {}).map(x => x.n || 0));
 
 /* ---------- 상태 ---------- */
-const S = { step: 'home', qi: 0, ans: { genre: [], style: [], view: [], budget: [] }, cnt: null, cntFor: '', sub: null, focus: [], pick: null, hover: null, timers: [], finish: null, castSeed: Math.random() * 1e9 | 0,
+const S = { step: 'home', qi: 0, ans: { genre: [], style: [], view: [], budget: [] }, cnt: null, cntFor: '', chars: null, focus: [], pick: null, hover: null, timers: [], finish: null, castSeed: Math.random() * 1e9 | 0,
   lastFlow: null, tok: 3, voted: {}, unlocked: {}, toolId: null, swap: {} };
 const FLOW = ['q', 'assets', 'score', 'receipt'];
-function resetFlow() { Object.assign(S, { swap: {}, qi: 0, ans: { genre: [], style: [], view: [], budget: [] }, cnt: null, cntFor: '', sub: null, focus: [], pick: null, hover: null, lastFlow: null, lastQ: null }); }
-const SUB = [['hero', '주인공'], ['enemy', '적'], ['boss', '보스'], ['prop', '움직이는 사물']];
+function resetFlow() { Object.assign(S, { swap: {}, qi: 0, ans: { genre: [], style: [], view: [], budget: [] }, cnt: null, cntFor: '', chars: null, focus: [], pick: null, hover: null, lastFlow: null, lastQ: null }); }
+/* 캐릭터 한 종마다 만들어야 하는 애니메이션 양. m 은 방향 그림 1장을 기준으로 한 작업량 배수 */
+const ANIM = { low: { l: '적음', d: '대기·이동', m: 1 }, mid: { l: '중간', d: '공격·피격까지', m: 2 }, high: { l: '많음', d: '스킬·연출까지', m: 3 } };
+let CID = 0;
+const newChar = (name, anim) => ({ id: 'ch' + (++CID), name: String(name || '').trim().slice(0, 16) || '이름 없는 캐릭터', anim: ANIM[anim] ? anim : 'mid' });
+/* 장르 기본 수량으로 처음 목록을 채운다(주인공·적·보스·움직이는 사물). 사용자가 이름과 양을 고치거나 지우고 더한다 */
+function seedChars(n) {
+  const sp = split(n), out = [];
+  if (sp.hero) out.push(newChar('주인공', 'high'));
+  for (let i = 1; i <= sp.enemy; i++) out.push(newChar(`적 ${i}`, 'low'));
+  for (let i = 1; i <= sp.boss; i++) out.push(newChar(sp.boss > 1 ? `보스 ${i}` : '보스', 'high'));
+  for (let i = 1; i <= sp.prop; i++) out.push(newChar(`움직이는 사물 ${i}`, 'low'));
+  return out;
+}
+/* 그림 예시용 모양: 첫 캐릭터는 주인공, 많음은 보스, 나머지는 적 모양으로 그린다 */
+const charKind = (c, i) => i === 0 ? 'hero' : c.anim === 'high' ? 'boss' : 'enemy';
+const charWork = dirsN => (S.chars || []).reduce((s, c) => s + dirsN * ANIM[c.anim].m, 0);
+function syncChars() { S.cnt.char = S.chars.length; if (!S.cnt.char) S.focus = S.focus.filter(z => z !== 'char'); }
 function split(n) { const hero = n > 0 ? 1 : 0, boss = n >= 6 ? Math.max(1, Math.round(n / 6)) : 0, prop = n >= 8 ? Math.round(n * 2 / 9) : 0; return { hero, enemy: Math.max(0, n - hero - boss - prop), boss, prop }; }
 const EX = { genre: ['roguelike', 'action'], style: ['px32'], view: ['top'], budget: ['b3'] };
+/* 🔒 END:assets-state */
 
+/* 🔒 LOCK:compute */
 /* ---------- 견적 계산(시안용 규칙) ---------- */
 function compute() {
   const a = S.ans, cnt = S.cnt, focus = S.focus.filter(k => cnt[k] > 0), bud = a.budget[0];
@@ -1119,9 +1295,10 @@ function compute() {
   const plan = make(q);
   const assetTotal = assets.reduce((s, x) => s + cnt[x.id], 0);
   const alts = {}; assets.forEach(x => { alts[x.id] = altsFor(x.id, cls, plan.rows[x.id].n); });
-  return { plan, planTools: q, owned: mine, alts, cls, swapped: forced.length > 0, B, guess, dirsN, dirWhy, extra: cnt.char * (dirsN - 1), three, pixel, live, assets, focus, assetTotal, make: assetTotal - cnt.char + cnt.char * dirsN };
+  return { plan, planTools: q, owned: mine, alts, cls, swapped: forced.length > 0, B, guess, dirsN, dirWhy, extra: charWork(dirsN) - cnt.char, charWork: charWork(dirsN), three, pixel, live, assets, focus, assetTotal, make: assetTotal - cnt.char + charWork(dirsN) };
 }
 const PK = { lite: { name: 'Lite', tag: '알뜰', desc: '새로 돈을 쓰지 않는 조합', c: 'var(--r-lite)', rot: '-10deg' }, balance: { name: 'Balance', tag: '추천', desc: '유료 도구는 하나까지만', c: 'var(--r-bal)', rot: '0deg' }, quality: { name: 'Quality', tag: '고급', desc: '예산 안에서 가장 공들인 조합', c: 'var(--r-q)', rot: '10deg' } };
+/* 🔒 END:compute */
 
 /* ---------- 연출 도구 ---------- */
 const at = (ms, f) => { if (S.instant) { f(); return; } S.timers.push(setTimeout(f, ms)); };
@@ -1145,8 +1322,8 @@ function hud() {
   const inFlow = FLOW.includes(S.step);
   $('#homeb').hidden = S.step === 'home';
   const tokM = `<span class="meter" id="mTok" title="결과물 등록 또는 평가 작성 시 토큰이 지급됩니다"><span class="mi tok" aria-hidden="true">✦</span>토큰 <b>${S.tok}</b></span>`;
-  const stage = !inFlow ? -1 : S.step === 'q' ? 0 : S.step === 'assets' ? 1 : 2;
-  $('#map').innerHTML = ['게임', '에셋', '견적'].map((t, i) => `${i ? `<li aria-hidden="true"><span class="path ${i <= stage ? 'done' : ''}"></span></li>` : ''}<li class="${i < stage ? 'done' : i === stage ? 'now' : ''}"><button type="button" class="mapb" data-go="stage-${i}" ${i === stage ? 'aria-current="step"' : ''} title="${t} 단계로 가기"><span class="node">${i < stage ? '✓' : i + 1}</span><span class="t">${t}</span></button></li>`).join('');
+  const stage = !inFlow ? -1 : S.step === 'q' ? S.qi : S.step === 'assets' ? QS.length : QS.length + 1;
+  $('#map').innerHTML = QS.map(q => q.short).concat(['에셋', '견적']).map((t, i) => `${i ? `<li aria-hidden="true"><span class="path ${i <= stage ? 'done' : ''}"></span></li>` : ''}<li class="${i < stage ? 'done' : i === stage ? 'now' : ''}"><button type="button" class="mapb" data-go="stage-${i}" ${i === stage ? 'aria-current="step"' : ''} title="${t} 단계로 가기"><span class="node">${i < stage ? '✓' : i + 1}</span><span class="t">${t}</span></button></li>`).join('');
   if (!inFlow) { $('#meters').innerHTML = tokM; return; }
   const b = S.ans.budget[0], m = [];
   if (b) m.push(`<span class="meter" id="mBud"><span class="mi" aria-hidden="true">₩</span>한도 <b>${b === 'bq' ? '5만 원' : labelOf('budget', b)}</b></span>`);
@@ -1156,15 +1333,15 @@ function hud() {
 }
 function nav(html) { $('#nav').innerHTML = html ? `<div class="nav-in">${html}</div>` : ''; }
 
-/* ---------- 1페이지: 장르 → 그림체 → 시점 → 예산을 한 장씩. 오른쪽에는 '견적 변동 사항'와 AI 도우미 ---------- */
-const QFX = { genre: '장르별로 기본 에셋 수량이 다르며, 여러 장르를 선택한 경우 더 많은 수량을 기준으로 합니다.', style: '그림체에 따라 그림 작업을 맡길 AI 도구 후보가 달라집니다.', view: '시점에 따라 캐릭터 1종당 그려야 하는 방향 수가 달라집니다.', budget: '한도 이내의 유료 도구만 견적에 포함합니다.', own: '이미 쓰는 도구는 새 비용 0원으로 모든 견적에 먼저 넣고, 남은 에셋만 새 도구로 채워요.' };
+/* ---------- 1~4단계: 예산 → 장르 → 그림체 → 시점을 한 장씩. 오른쪽에는 [게임 정보] ---------- */
+const QFX = { budget: '이 금액 안에서 유료 도구를 고르고, 넘는 부분은 무료 도구나 직접 제작으로 채웁니다.', genre: '장르마다 기본 에셋 수량이 있으며, 여러 장르를 고르면 더 많은 쪽을 씁니다.', style: '그림체를 도트·2D·3D로 나누어 거기에 맞는 도구만 고릅니다.', view: '시점에 따라 캐릭터 한 종을 몇 방향으로 그려야 하는지가 정해집니다.' };
 let QPREV = null;
 const pickedText = q => { const a = S.ans[q.id]; return a.length ? a.map(id => labelOf(q.id, id)).join(', ') : '미선택(기본값)'; };
 function renderQ() {
   stopSeq(); hidePeek(); const q = QS[S.qi]; QPREV = null;
-  $('#main').innerHTML = `<div class="qhead"><div><p class="kick">1단계 · 게임 정보 · ${S.qi + 1} / ${QS.length}</p><h1 class="qtitle">${q.title}</h1><p class="qsub">${q.sub}</p></div></div>
+  $('#main').innerHTML = `<div class="qhead"><div><p class="kick">${S.qi + 1}단계 · ${q.short}</p><h1 class="qtitle">${q.title}</h1><p class="qsub">${q.sub}</p></div></div>
     <ol class="qsteps" id="qsteps" aria-label="게임 정보 순서"></ol>
-    <div class="qlay"><div id="qwork"></div><aside class="qside"><section class="pnl fx" id="fx" aria-live="polite"></section><button type="button" class="aihint" data-aiopen><b>AI 도우미</b>에서 게임을 설명하여 항목을 선택할 수 있습니다</button></aside></div>`;
+    <div class="qlay"><div id="qwork"></div><aside class="qside"><section class="pnl fx" id="fx" aria-live="polite"></section></aside></div>`;
   qWork(); qSteps(); renderFx(); qNav(); hud();
 }
 function qSteps() {
@@ -1200,69 +1377,48 @@ function qAfterChange(qid) {
   if (innerWidth <= 1000 && S.fxSum) toast(S.fxSum);
 }
 
-/* 오른쪽 판: 지금 고른 것으로 견적을 미리 계산해서, 이 단계가 무엇을 바꾸는지 보여 준다 */
+/* 오른쪽 판 [게임 정보]: 사용자가 고른 것을 서비스가 어떻게 이해했는지 보여 준다(비용·도구는 견적서에서) */
+function gameReads(R) {
+  const BM = { b0: '0원', b1: '월 1만 원', b3: '월 3만 원', b5: '월 5만 원', b10: '월 10만 원' }, b = S.ans.budget[0];
+  const cls = styleCls().map(c => CLSN[c]).join('·');
+  return [
+    ['budget', '예산', !b ? '정하지 않음 → 월 5만 원 기준으로 계산합니다' : b === 'b0' ? '0원 → 무료 도구와 직접 제작으로만 구성합니다' : `${BM[b] || labelOf('budget', b)} 안에서 유료 도구를 고릅니다`],
+    ['genre', '장르', S.ans.genre.length ? `${S.ans.genre.map(id => labelOf('genre', id)).join('·')} → 이 장르의 기본 에셋 수량을 씁니다` : '정하지 않음 → 에셋 0개에서 시작합니다(5단계에서 직접 입력)'],
+    ['style', '그림체', `${S.ans.style.filter(x => x !== 'unknown').length ? S.ans.style.map(id => labelOf('style', id)).join('·') : '정하지 않음'} → ${cls} 그림체로 분류합니다`],
+    ['view', '시점', `${S.ans.view.length ? S.ans.view.map(id => labelOf('view', id)).join('·') : '정하지 않음'} → ${R.dirsN === 1 ? '캐릭터마다 방향 그림 없이 1장' : `캐릭터 한 종을 ${R.dirsN}방향으로 그립니다`}`],
+  ];
+}
 function renderFx() {
   const el = $('#fx'); if (!el) return;
-  ensureCounts(); const R = compute(), q = QS[S.qi], art = R.live.filter(x => x.art);
-  const now = { total: R.assetTotal, make: R.make, price: R.plan.price, cnt: Object.assign({}, S.cnt), tools: R.live.map(t => t.n), dirs: R.dirsN };
+  ensureCounts(); const R = compute(), q = QS[S.qi];
+  const now = { total: R.assetTotal, make: R.make, cnt: Object.assign({}, S.cnt), dirs: R.dirsN };
   const P0 = QPREV, chg = k => P0 && P0[k] !== now[k];
-  const delta = (k, won) => { if (!QPREV || QPREV[k] === now[k]) return ''; const d = now[k] - QPREV[k]; return `<em class="${k === 'price' ? (d > 0 ? 'bad' : 'good') : 'chg'}">${d > 0 ? '▲' : '▼'} ${won ? fmtW(Math.abs(d)) : Math.abs(d).toLocaleString('ko-KR')}</em>`; };
-  let body = '';
-  if (q.id === 'genre') body = basisHTML() + `<ul class="fxbars">${AS.filter(x => x.id !== 'text').map(x => { const n = S.cnt[x.id], mx = { char: 24, bg: 8, ui: 80, illus: 30, sfx: 60, bgm: 10 }[x.id], d = P0 ? n - P0.cnt[x.id] : 0; return `<li class="${d > 0 ? 'hl up' : d < 0 ? 'hl dn' : ''}">${icoTag('a-' + x.id, 'sm')}<span>${x.label}</span><i><s style="width:${Math.min(100, n / mx * 100)}%"></s></i><b>${n}${x.unit}${d ? `<em>${d > 0 ? '+' : ''}${d}</em>` : ''}</b></li>`; }).join('')}</ul>`;
-  else if (q.id === 'style') body = `<p class="fxl">${R.three ? '3D 그림체는 그림 생성 도구 대신 직접 제작으로 산정합니다.' : R.pixel ? '도트 그림체는 도트 전용 도구를 후보로 포함합니다.' : '일러스트 그림체는 그림 생성 도구가 캐릭터·배경까지 담당합니다.'}</p>
-    <ul class="fxtools">${art.length ? art.map(t => `<li class="${P0 && !P0.tools.includes(t.n) ? 'new' : ''}"><b>${t.n}</b><span>${t.cov.map(k => AS.find(x => x.id === k).label).join(' · ')}</span></li>`).join('') : '<li><b>직접 만들기</b><span>캐릭터 · 배경</span></li>'}</ul>`;
-  else if (q.id === 'view') body = R.dirsN === 1 ? `<p class="fxeq"><span>캐릭터 ${S.cnt.char}종</span><span class="op">→</span><b>방향 그림 없음</b></p><p class="fxl">${esc(dirNote(R))}</p>` : `<p class="fxeq"><span>캐릭터 ${S.cnt.char}종</span><span class="op">×</span><span class="red">${R.dirsN}방향</span><span class="op">=</span><b>${S.cnt.char * R.dirsN}장</b></p><p class="fxl">${esc(dirNote(R))}</p>`;
-
-  else body = `<ul class="fxtools">${R.live.map(t => `<li class="${t.p > R.B ? 'over' : ''}"><b>${t.n}</b><span>${t.own ? '보유 중 · 0원' : `월 ${fmtW(t.p)}${t.p > R.B ? ' · 한도 초과' : ''}`}</span></li>`).join('')}</ul>
-    <div class="fxpk one"><span class="rec"><small>현재 조건의 월 예상 비용</small><b>${fmtW(R.plan.price)}</b></span></div>`;
-  const comm = R.live.map(t => COMM.tools.find(x => x.name === t.n)).filter(Boolean).filter(t => q.id !== 'style' || art.some(a => a.n === t.name));
+  const delta = k => { if (!P0 || P0[k] === now[k]) return ''; const d = now[k] - P0[k]; return `<em class="chg">${d > 0 ? '▲' : '▼'} ${Math.abs(d).toLocaleString('ko-KR')}</em>`; };
   const parts = [];
-  if (P0) { if (chg('price')) parts.push(`견적 월 ${now.price > P0.price ? '+' : '−'}${fmtW(Math.abs(now.price - P0.price))}`);
-    const tin = now.tools.filter(n => !P0.tools.includes(n)), tout = P0.tools.filter(n => !now.tools.includes(n)); if (tin.length > 2) parts.push(`AI 도구 후보 ${tin.length}개 추가`); else tin.forEach(n => parts.push(`${n} 후보 추가`)); if (tout.length > 2) parts.push(`AI 도구 후보 ${tout.length}개 빠짐`); else tout.forEach(n => parts.push(`${n} 빠짐`));
-    if (chg('dirs')) parts.push(now.dirs === 1 ? '캐릭터 방향 그림 없음' : `캐릭터 ${now.dirs}방향`);
+  if (P0) { if (chg('dirs')) parts.push(now.dirs === 1 ? '캐릭터 방향 그림 없음' : `캐릭터 ${now.dirs}방향`);
     AS.forEach(x => { const d = now.cnt[x.id] - P0.cnt[x.id]; if (d) parts.push(`${x.label} ${d > 0 ? '+' : ''}${d}${x.unit}`); }); }
   const lp = S.lastPick; S.lastPick = null;
-  const sumTxt = P0 && lp ? `'${lp.label}' ${lp.on ? '선택' : '해제'} → ${parts.length ? parts.slice(0, 6).join(' · ') + (parts.length > 6 ? ` 외 ${parts.length - 6}개` : '') : '견적 변동 없음'}` : '';
+  const sumTxt = P0 && lp ? `'${lp.label}' ${lp.on ? '선택' : '해제'} → ${parts.length ? parts.slice(0, 6).join(' · ') + (parts.length > 6 ? ` 외 ${parts.length - 6}개` : '') : '에셋 구성 변화 없음'}` : '';
   S.fxSum = sumTxt;
-  if (lp && lp.el && parts.length && !RM) { const pd = now.price - P0.price; floatText(lp.el, pd ? `월 ${pd > 0 ? '+' : '−'}${fmtW(Math.abs(pd))}` : chg('total') ? `에셋 ${now.total > P0.total ? '+' : ''}${now.total - P0.total}` : chg('make') ? `장수 ${now.make > P0.make ? '+' : ''}${now.make - P0.make}` : '변화 있음', pd > 0 ? 'red' : pd < 0 ? 'gold' : 'blue'); }
-  const fl = k => chg(k) ? (k === 'price' ? (now.price > P0.price ? 'flash bad' : 'flash good') : 'flash') : '';
-  el.innerHTML = `<h2 class="ptab">견적 변동 사항</h2>
-    ${sumTxt ? `<div class="fxnow ${parts.length ? '' : 'same'}" role="status"><span class="fxb" aria-hidden="true"></span>${esc(sumTxt)}</div>` : '<div class="fxnow idle"><span class="fxb" aria-hidden="true"></span>항목을 선택하면 견적 변동 내용이 이곳에 표시됩니다.</div>'}
-    <div class="kpis"><div class="kpi ${fl('total')}"><small>에셋 수량</small><b>${now.total.toLocaleString('ko-KR')}개</b>${delta('total')}</div><div class="kpi ${fl('make')}"><small>제작 수량</small><b>${now.make.toLocaleString('ko-KR')}장</b>${delta('make')}</div><div class="kpi ${fl('price')}"><small>월 예상 비용</small><b>${fmtW(now.price)}</b>${delta('price', 1)}</div></div>
-    <p class="fxw"><b>${q.short}</b>${QFX[q.id]}</p>${body}
-    <p class="fxown">${ownedList().length ? `보유 도구 <b>${esc(ownedList().map(o => o.n).join(', '))}</b>는 0원으로 반영되었습니다.` : '보유 도구가 있는 경우 ‘내 정보’에서 등록하시기 바랍니다.'} <button type="button" class="linkb" data-prof>변경</button></p>
-    ${comm.length ? `<div class="fxc"><small>커뮤니티 이용 후기</small>${comm.map(t => { const st = tStar(t), wn = worksOf(t.id).length; return `<button type="button" class="tbtn2" data-tool="${t.id}">${t.name}${st ? ` <span>★${st.toFixed(1)}</span>` : ''} <span>결과물 ${wn}</span></button>`; }).join('')}</div>` : ''}`;
+  if (lp && lp.el && parts.length && !RM) floatText(lp.el, chg('total') ? `에셋 ${now.total > P0.total ? '+' : ''}${now.total - P0.total}` : chg('make') ? `제작 ${now.make > P0.make ? '+' : ''}${now.make - P0.make}장` : '변화 있음', 'blue');
+  const fl = k => chg(k) ? 'flash' : '';
+  el.innerHTML = `<h2 class="ptab">게임 정보</h2>
+    ${sumTxt ? `<div class="fxnow ${parts.length ? '' : 'same'}" role="status"><span class="fxb" aria-hidden="true"></span>${esc(sumTxt)}</div>` : '<div class="fxnow idle"><span class="fxb" aria-hidden="true"></span>항목을 고르면 서비스가 내 게임을 어떻게 이해했는지 이곳에 표시됩니다.</div>'}
+    <ul class="greads">${gameReads(R).map(([id, l, t]) => `<li class="${id === q.id ? 'now' : ''}"><b>${l}</b><span>${esc(t)}</span></li>`).join('')}</ul>
+    <div class="kpis two"><div class="kpi ${fl('total')}"><small>에셋 수량</small><b>${now.total.toLocaleString('ko-KR')}개</b>${delta('total')}</div><div class="kpi ${fl('make')}"><small>제작 수량</small><b>${now.make.toLocaleString('ko-KR')}장</b>${delta('make')}</div></div>
+    <p class="fxw"><b>${q.short}</b>${QFX[q.id] || ''}</p>
+    ${q.id === 'genre' ? basisHTML() : ''}
+    <ul class="fxbars">${AS.filter(x => x.id !== 'text').map(x => { const n = S.cnt[x.id], mx = { char: 24, bg: 8, ui: 80, illus: 30, sfx: 60, bgm: 10 }[x.id], d = P0 ? n - P0.cnt[x.id] : 0; return `<li class="${d > 0 ? 'hl up' : d < 0 ? 'hl dn' : ''}">${icoTag('a-' + x.id, 'sm')}<span>${x.label}</span><i><s style="width:${Math.min(100, n / mx * 100)}%"></s></i><b>${n}${x.unit}${d ? `<em>${d > 0 ? '+' : ''}${d}</em>` : ''}</b></li>`; }).join('')}</ul>`;
   paintIcos(el); QPREV = now;
 }
 
-/* ---------- AI 도우미: 목록에 없는 장르를 말하면 새 장르 칸을 만들고, 설명을 듣고 칸을 골라 준다 ---------- */
-S.chat = [{ role: 'assistant', content: '게임에 대해 설명하시면 장르, 그림체, 시점, 예산 항목을 선택합니다. 목록에 없는 장르는 새로 등록하며, 보유 도구는 내 정보에 반영합니다. 화면 위쪽 AI 도우미 버튼으로 언제든 이용할 수 있습니다.' }];
-let SAMPLE;
-async function getSample() { if (SAMPLE !== undefined) return SAMPLE; try { SAMPLE = window.claude && window.claude.use ? await window.claude.use('sample') : null; } catch (e) { SAMPLE = null; } return SAMPLE; }
-const CQ = ['메트로배니아를 만들고 싶어요', '농장 + 던전 탐험 게임이에요', '귀여운 2D 도트로 하고 싶어요', 'Midjourney는 이미 구독 중이에요'];
-function renderChat() {
-  const el = $('#chat'); if (!el) return;
-  el.innerHTML = `<div class="clog" id="clog">${S.chat.map((m, i) => chatBubble(m, i)).join('')}</div>
-    ${S.chat.length < 3 ? `<div class="cq">${CQ.map(t => `<button type="button" data-cq="${esc(t)}">${t}</button>`).join('')}</div>` : ''}
-    <form class="cf" id="chatF"><label class="sr" for="chatIn">AI 도우미에게 보내기</label><input id="chatIn" autocomplete="off" placeholder="예: 리듬 + 로그라이크 섞은 게임" ${S.chatBusy ? 'disabled' : ''}><button type="submit" ${S.chatBusy ? 'disabled' : ''}>전송</button></form>`;
-  const lg = $('#clog'); lg.scrollTop = lg.scrollHeight;
-}
-const chatBubble = (m, i) => `<div class="cm ${m.role === 'user' ? 'u' : 'a'} ${m.pending ? 'pending' : ''}" data-ci="${i}"><span class="ct">${esc(m.content)}</span>${(m.acts || []).map(a => `<span class="act">반영 · ${esc(a)}</span>`).join('')}</div>`;
-function chatPaintLast() { const m = S.chat[S.chat.length - 1], el = document.querySelector(`.cm[data-ci="${S.chat.length - 1}"]`); if (!el) return renderChat(); el.outerHTML = chatBubble(m, S.chat.length - 1); const lg = $('#clog'); lg.scrollTop = lg.scrollHeight; }
-function aiContext() {
-  const list = q => q.opts.map(o => `${o[0]}:${o[1]}`).join(', ');
-  return `[지시] 너는 인디 게임 개발자가 AI 도구 견적을 짜도록 돕는 'MAP' 서비스의 도우미야. 한국어 합니다체(공공기관 안내문처럼 간결하고 정중한 문체)로 3문장 이내로 답해. 감탄사, 이모지, '~해요'체는 쓰지 마.
-사용자가 게임을 설명하거나 목록에 없는 장르를 말하면 add_genre 도구로 새 장르 칸을 만들어(이미 비슷한 장르가 있으면 select로 그 칸을 골라). 그림체·시점·예산을 말하면 select 도구로 골라. 사용자가 이미 돈을 내고 쓰는 도구를 말하면 set_owned 도구로 내 정보에 넣어(도감에 없는 도구는 그 도구가 맡는 에셋 assets를 같이 넣어).
-도구를 쓴 뒤에는 무엇을 바꿨고 견적에서 무엇이 달라지는지(에셋 개수, 도구 후보, 비용) 한두 문장으로 알려 줘. 가격·도구 이름을 지어내지 말고, 모르는 건 모른다고 해.
-고를 수 있는 값 — 장르: ${list(QG('genre'))} / 그림체: ${list(QG('style'))} / 시점: ${list(QG('view'))} / 예산(한 칸만): ${list(QG('budget'))} / 도감의 도구: ${COMM.tools.map(t => t.name).join(', ')}
-작은 인디 게임 기준 에셋 개수 범위: 캐릭터(종) 2~24, 배경 세트 1~8, UI 아이콘 20~80, 일러스트 0~30, 효과음 15~60, 배경음악 1~10, 대사·글 0 또는 1.
-지금 고른 것 — 장르: ${pickedText(QG('genre'))} / 그림체: ${pickedText(QG('style'))} / 시점: ${pickedText(QG('view'))} / 예산: ${pickedText(QG('budget'))} / 내 정보의 보유 도구: ${ownedList().map(o => o.n).join(', ') || '없음'}`;
-}
 let CG = 0; const GBASIS = {};
 /* 추천 개수의 근거: 지금은 예시 수치. 팀이 장르별 대표 게임의 에셋 수를 조사해 채울 자리 */
 function basisHTML() {
   const g = S.ans.genre; if (!g.length) return '<div class="basis"><b>빈 가방</b><span>장르를 선택하지 않아 0개에서 시작합니다. 장르를 선택하면 해당 장르의 권장 수량이 적용됩니다.</span></div>';
-  return `<div class="basis"><b>추천 근거 · 조사 예정</b><span>현재 수량은 예시 수치입니다. ${g.map(id => GBASIS[id] ? `${esc(labelOf('genre', id))}: ${esc(GBASIS[id])}` : PD[id] ? `${esc(labelOf('genre', id))}: ${esc(PD[id][0].replace('대표: ', ''))}` : esc(labelOf('genre', id))).join(' / ')} 등 대표 게임의 에셋 수 조사 결과로 대체될 예정입니다.</span></div>`;
+  const used = g.filter(id => genreN(id) > 0);
+  if (used.length) return `<div class="basis"><b>추천 근거 · 완료 프로젝트 반영</b><span>${used.map(id => `${esc(labelOf('genre', id))} ${genreN(id)}개`).join(' · ')}의 실제 에셋 수(GitHub 저장소 기준)를 반영했습니다. 프로젝트가 적을수록 기본 수치에 가깝게, 많을수록 실제 값에 가깝게 계산합니다.${g.length > used.length ? ` ${g.filter(id => !used.includes(id)).map(id => esc(labelOf('genre', id))).join('·')}은(는) 아직 완료 프로젝트가 없어 기본 수치를 씁니다.` : ''}</span></div>`;
+  return `<div class="basis"><b>추천 근거 · 기본 수치</b><span>현재 수량은 ${g.map(id => GBASIS[id] ? `${esc(labelOf('genre', id))}: ${esc(GBASIS[id])}` : PD[id] ? `${esc(labelOf('genre', id))}: ${esc(PD[id][0].replace('대표: ', ''))}` : esc(labelOf('genre', id))).join(' / ')} 등 대표 게임을 참고한 예시 수치입니다. 이용자가 GitHub 저장소를 연결한 견적을 '프로젝트 완료'로 표시하면, 그 실제 에셋 수로 자동 보정됩니다.</span></div>`;
 }
 function addGenre(label, desc, counts, basis) {
   label = String(label || '').trim().slice(0, 14) || '새 장르'; const ex = QG('genre').opts.find(o => o[1] === label); if (ex) { if (!S.ans.genre.includes(ex[0])) S.ans.genre.push(ex[0]); return ex[0]; }
@@ -1270,45 +1426,16 @@ function addGenre(label, desc, counts, basis) {
   for (const k in lim) { const v = Math.round(Number((counts || {})[k])); if (Number.isFinite(v)) c[k] = clp(v, lim[k][0], lim[k][1]); }
   QG('genre').opts.push([id, label, String(desc || 'AI 도우미가 만든 장르').slice(0, 40)]); GEN[id] = c; GBASIS[id] = basis || 'AI 도우미가 정한 수치(대표 게임 조사 전)'; S.ans.genre.push(id); return id;
 }
-const AI_TOOLS = [
-  { name: 'add_genre', description: '목록에 없는 장르를 새 장르로 등록하고 선택한다. counts는 이 장르에 흔히 필요한 에셋 수량이다.', inputSchema: { type: 'object', properties: { label: { type: 'string', description: '장르 이름, 12자 이내' }, desc: { type: 'string', description: '한 줄 설명, 20자 이내' }, directional: { type: 'boolean', description: '캐릭터를 방향별로 그려야 하는 장르면 true, 비주얼 노벨·카드처럼 정면 그림만 쓰면 false' }, counts: { type: 'object', properties: { char: { type: 'integer' }, bg: { type: 'integer' }, ui: { type: 'integer' }, illus: { type: 'integer' }, sfx: { type: 'integer' }, bgm: { type: 'integer' }, text: { type: 'integer' } } } }, required: ['label', 'counts'] },
-    execute: inp => { const id = addGenre(inp.label, inp.desc, inp.counts); if (inp.directional === false) GEN[id].nodir = true; aiAct(`'${labelOf('genre', id)}' 장르 등록 및 선택`, 'genre'); return { ok: true, id, label: labelOf('genre', id) }; } },
-  { name: 'select', description: '장르·그림체·시점·예산 칸을 골라요. ids는 위 목록의 id만 쓸 수 있어요. 예산은 한 칸만.', inputSchema: { type: 'object', properties: { step: { type: 'string', enum: ['genre', 'style', 'view', 'budget'] }, ids: { type: 'array', items: { type: 'string' } }, mode: { type: 'string', enum: ['add', 'replace'] } }, required: ['step', 'ids'] },
-    execute: inp => { const q = QS.find(x => x.id === inp.step); if (!q) throw new Error('step은 genre, style, view, budget 중 하나'); const ok = (inp.ids || []).filter(id => q.opts.some(o => o[0] === id)); if (!ok.length) throw new Error('없는 id예요: ' + (inp.ids || []).join(','));
-      if (!q.multi) S.ans[q.id] = [ok[0]]; else if (inp.mode === 'replace') S.ans[q.id] = ok; else ok.forEach(id => { if (!S.ans[q.id].includes(id)) S.ans[q.id].push(id); });
-      aiAct(`${q.short}: ${S.ans[q.id].map(id => labelOf(q.id, id)).join(', ')}`, q.id); return { ok: true, selected: S.ans[q.id] }; } },
-  { name: 'set_owned', description: '사용자가 이미 돈을 내고 쓰는 도구를 내 정보에 넣어요. 견적에서 0원으로 계산돼요. 도감에 없는 도구는 assets(맡는 에셋 id: char, bg, ui, illus, sfx, bgm, text)를 같이 줘요.', inputSchema: { type: 'object', properties: { tools: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, assets: { type: 'array', items: { type: 'string', enum: ['char', 'bg', 'ui', 'illus', 'sfx', 'bgm', 'text'] } } }, required: ['name'] } } }, required: ['tools'] },
-    execute: inp => { const done = []; (inp.tools || []).forEach(x => { const nm = String(x.name || '').trim(); if (!nm) return; const t = COMM.tools.find(c => c.name.toLowerCase() === nm.toLowerCase());
-        if (t) { if (!PF.own.includes(t.id)) PF.own.push(t.id); done.push(t.name); } else { const cov = (x.assets || []).filter(k => AS.some(a => a.id === k)); if (!cov.length) return; if (!PF.custom.some(c => c.name === nm)) PF.custom.push({ id: 'u' + Date.now() + done.length, name: nm.slice(0, 20), cov }); done.push(nm); } });
-      if (!done.length) throw new Error('도감에 없는 도구는 assets가 필요해요'); savePF(); aiAct(`보유 도구 등록: ${done.join(', ')}`, 'own'); return { ok: true, owned: ownedList().map(o => o.n) }; } }
-];
-function aiAct(text, qid) { const m = S.chat[S.chat.length - 1]; (m.acts = m.acts || []).push(text); if (S.step === 'q') { if (qid === 'own') renderFx(); else { if (QS[S.qi].id === qid) qWork(); qAfterChange(qid); } } else S.aiDirty = true; chatPaintLast(); }
-async function chatSend(text) {
-  text = String(text || '').trim(); if (!text || S.chatBusy) return;
-  S.chat.push({ role: 'user', content: text }); S.chatBusy = true;
-  const m = { role: 'assistant', content: '답변을 작성하는 중입니다…', pending: true }; S.chat.push(m); renderChat();
-  const sample = await getSample();
-  if (!sample) { offlineReply(text, m); }
-  else {
-    const msgs = S.chat.slice(0, -1).filter(x => !x.local).map(x => ({ role: x.role, content: x.content }));
-    while (msgs.length && msgs[0].role === 'assistant') msgs.shift();
-    msgs[msgs.length - 1] = { role: 'user', content: aiContext() + '\n\n[사용자]\n' + text };
-    try { const r = await sample(msgs, { cache: false, tools: AI_TOOLS, onText: ({ text: t }) => { m.content = t; m.pending = false; chatPaintLast(); } }); m.content = (r && r.text) || (m.acts ? '선택이 반영되었습니다. 견적 변동 사항을 확인하십시오.' : '요청을 이해하지 못했습니다. 다시 입력하십시오.'); }
-    catch (e) { m.content = e && e.code === 'rate_limited' ? '요청이 많아 처리할 수 없습니다. 잠시 후 다시 시도하십시오.' : e && e.code === 'not_granted' ? 'AI 대화가 허용되지 않아 간단 모드로 전환되었습니다. 장르 이름을 입력하면 장르 항목만 등록됩니다.' : '답변을 받지 못했습니다. 다시 시도하십시오.'; if (e && e.code === 'not_granted') SAMPLE = null; }
-  }
-  m.pending = false; S.chatBusy = false; renderChat(); const ci = $('#chatIn'); if (ci) ci.focus();
-  if (S.aiDirty) { S.aiDirty = false; hud(); if (S.step === 'assets') renderAssets(); else if (S.step === 'score') renderScore(); else if (S.step === 'receipt') renderReceipt(); }
-}
 /* 장르 직접 만들기: 이름·설명을 적고, 비슷한 장르의 에셋 개수를 빌려 온다 */
 function openNewGenre() {
   const base = QG('genre').opts.filter(o => !/^c-/.test(o[0]));
-  $('#mdIn').innerHTML = `<div class="md-h"><div><p class="kick">1단계 · 장르</p><h2 id="mdT">장르 직접 등록</h2><p class="qsub" style="margin-top:4px">등록한 장르는 항목 오른쪽 위 ✕ 버튼으로 삭제할 수 있습니다.</p></div><button type="button" class="x" data-act="close" aria-label="닫기">×</button></div>
+  $('#mdIn').innerHTML = `<div class="md-h"><div><p class="kick">장르</p><h2 id="mdT">장르 직접 등록</h2><p class="qsub" style="margin-top:4px">등록한 장르는 항목 오른쪽 위 ✕ 버튼으로 삭제할 수 있습니다.</p></div><button type="button" class="x" data-act="close" aria-label="닫기">×</button></div>
     <form id="ngF" class="md-in" style="padding:0" novalidate>
       <label class="f" for="ngName">장르 이름<input type="text" id="ngName" maxlength="14" placeholder="예: 메트로배니아" required></label>
       <label class="f" for="ngDesc">한 줄 설명 (선택)<input type="text" id="ngDesc" maxlength="30" placeholder="예: 능력을 얻으며 넓은 맵을 탐험"></label>
       <label class="f" for="ngBase">에셋 수량 기준 장르<select class="sel" id="ngBase">${base.map(o => `<option value="${o[0]}" ${o[0] === 'action' ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>
       <p class="ngerr" id="ngErr" role="alert"></p>
-      <div class="acts" style="display:flex;flex-wrap:wrap;gap:10px"><button type="submit" class="btn gold">등록</button><button type="button" class="btn2" data-ngai>AI 도우미로 등록</button></div>
+      <div class="acts" style="display:flex;flex-wrap:wrap;gap:10px"><button type="submit" class="btn gold">등록</button></div>
     </form>`;
   const md = $('#md'); delete md.dataset.work; if (!md.open) md.showModal(); $('#ngName').focus();
 }
@@ -1317,36 +1444,27 @@ function delGenre(id) {
   QG('genre').opts.splice(i, 1); delete GEN[id]; S.ans.genre = S.ans.genre.filter(x => x !== id);
   if (S.step === 'q') { hidePeek(); qWork(); qAfterChange('genre'); } toast(`'${name}' 장르가 삭제되었습니다.`);
 }
-/* AI 도우미 서랍: 위쪽 버튼을 누를 때만 오른쪽에서 열린다 */
-function aiOpen(on) {
-  const d = $('#aid'), b = $('#aibtn'); d.classList.toggle('open', on); d.inert = !on; b.setAttribute('aria-expanded', on); b.classList.toggle('on', on);
-  if (on) { renderChat(); setTimeout(() => { const ci = $('#chatIn'); if (ci) ci.focus(); }, RM ? 0 : 250); } else b.focus();
-}
-addEventListener('keydown', e => { if (e.key === 'Escape' && $('#aid').classList.contains('open') && !$('#md').open) aiOpen(false); });
-/* AI에 연결되지 않은 곳(파일로 열었을 때 등)에서는 이름만 보고 칸을 만든다 */
-function offlineReply(text, m) {
-  m.local = true;
-  const hit = []; COMM.tools.forEach(t => { if (text.toLowerCase().includes(t.name.toLowerCase()) && !PF.own.includes(t.id)) { PF.own.push(t.id); hit.push(`보유 도구 등록: ${t.name}`); } }); if (hit.length) savePF();
-  QS.forEach(q => q.opts.forEach(o => { if (text.includes(o[1].split('·')[0]) && !S.ans[q.id].includes(o[0])) { if (q.multi) S.ans[q.id].push(o[0]); else S.ans[q.id] = [o[0]]; hit.push(`${q.short}: ${o[1]}`); } }));
-  if (!hit.length && !/쓰고|구독|이미|있어요/.test(text)) { const name = text.replace(/(을|를)?\s*(만들고 싶어요|만들래요|하고 싶어요|게임이에요|게임)\s*$/g, '').trim().slice(0, 12); const id = addGenre(name, '직접 추가한 장르', { char: 10, bg: 4, ui: 40, sfx: 35, bgm: 4 }); hit.push(`'${labelOf('genre', id)}' 장르 등록`); }
-  m.acts = hit; m.content = '현재 AI에 연결되지 않아 간단 모드로 처리했습니다.' + (hit.some(h => /장르 등록/.test(h)) ? ' 새 장르의 에셋 수량은 2단계에서 수정할 수 있습니다.' : '');
-  if (S.step === 'q') { qWork(); qAfterChange('genre'); } else S.aiDirty = true;
-}
 document.addEventListener('submit', e => {
   if (e.target.id === 'ngF') { e.preventDefault(); const nm = $('#ngName').value.trim(); if (!nm) { $('#ngErr').textContent = '장르 이름을 입력하십시오.'; $('#ngName').focus(); return; }
     if (QG('genre').opts.some(o => o[1] === nm)) { $('#ngErr').textContent = '동일한 이름의 장르가 이미 등록되어 있습니다.'; return; }
     const bs = $('#ngBase').value, id = addGenre(nm, $('#ngDesc').value.trim() || '직접 만든 장르', Object.assign({}, GEN[bs] || {}), `'${labelOf('genre', bs)}' 장르 수량 기준`); $('#md').close();
     if (S.step === 'q') { qWork(); qAfterChange('genre'); } toast(`'${labelOf('genre', id)}' 장르가 등록되었습니다.`); return; }
-  if (e.target.id !== 'chatF') return; e.preventDefault(); const v = $('#chatIn').value; chatSend(v); });
-document.addEventListener('click', e => { const b = e.target.closest('[data-ngai]'); if (!b) return; const nm = ($('#ngName') || {}).value || ''; $('#md').close(); aiOpen(true); const ci = $('#chatIn'); if (ci) ci.value = nm ? `'${nm}' 장르를 추가해 주세요. ` : '목록에 없는 장르예요: '; });
+});
 
 /* ---------- 2페이지: 묶음(캐릭터·월드·화면·소리)마다 칸, 칸 안에는 개수만큼 예시 그림 ---------- */
 const AGRP = [['world', '월드', ['bg', 'illus']], ['screen', '화면', ['ui', 'text']], ['sound', '소리', ['sfx', 'bgm']]];
-function ensureCounts() { const key = S.ans.genre.join(','); if (!S.cnt || S.cntFor !== key) { S.cnt = defaultCounts(S.ans.genre); S.cntFor = key; S.sub = split(S.cnt.char); S.focus = S.focus.filter(k => S.cnt[k] > 0); } }
+/* 🔒 LOCK:ensure-counts */
+function ensureCounts() {
+  const key = S.ans.genre.join(',');
+  if (!S.cnt || S.cntFor !== key) { S.cnt = defaultCounts(S.ans.genre); S.cntFor = key; S.chars = seedChars(S.cnt.char); S.focus = S.focus.filter(k => S.cnt[k] > 0); }
+  if (!Array.isArray(S.chars)) S.chars = seedChars(S.cnt.char);
+  S.cnt.char = S.chars.length;
+}
+/* 🔒 END:ensure-counts */
 function renderAssets() {
   stopSeq(); ensureCounts();
   const gl = S.ans.genre.map(id => labelOf('genre', id));
-  $('#main').innerHTML = `<div class="qhead"><div><p class="kick">2단계 · 에셋 구성</p><h1 class="qtitle">에셋 구성</h1><p class="qsub">${gl.length ? esc(gl.join('·')) + ' 게임의 권장 수량을 미리 입력했습니다. 필요에 따라 수량을 조정하십시오.' : '장르를 선택하지 않아 에셋이 비어 있습니다. 필요한 에셋을 + 버튼으로 추가하십시오.'}</p></div></div>
+  $('#main').innerHTML = `<div class="qhead"><div><p class="kick">${QS.length + 1}단계 · 에셋 구성</p><h1 class="qtitle">에셋 구성</h1><p class="qsub">${gl.length ? esc(gl.join('·')) + ' 게임의 권장 수량을 미리 입력했습니다. 필요에 따라 수량을 조정하십시오.' : '장르를 선택하지 않아 에셋이 비어 있습니다. 필요한 에셋을 + 버튼으로 추가하십시오.'}</p></div></div>
     ${basisHTML()}
     <div class="focushelp"><span class="fbig demo" aria-hidden="true">◆ 공들이기 적용</span><p><b>공들이기 안내</b> 품질이 중요한 에셋에 설정하면, 예산 범위 안에서 해당 에셋에 유료 AI 도구를 우선 배정합니다. 예산이 부족한 경우 우선순위로 적용됩니다.</p></div>
     <div class="inv"><div class="aboard">${slotHTML(AS[0])}${AGRP.map(([k, l, ids]) => `<section class="pnl" data-grp="${k}" aria-label="${l}"><h2 class="ptab">${l}</h2><div class="tiles">${ids.map(id => slotHTML(AS.find(x => x.id === id))).join('')}</div></section>`).join('')}</div>
@@ -1361,9 +1479,16 @@ function slotHTML(x) {
   const n = S.cnt[x.id], f = S.focus.includes(x.id), txt = x.id === 'text';
   if (x.id === 'char') return `<section class="pnl cpnl ${n ? '' : 'empty'} ${f ? 'foc' : ''}" data-slot="char" aria-label="캐릭터">
     <div class="ptab">캐릭터<small id="bd-char">${n}종</small></div>
-    <div class="tiles">${SUB.map(([k, l]) => `<div class="atile ${S.sub[k] ? '' : 'zero'}"><div class="abox gnd">${f ? '<span class="ribbon">◆</span>' : ''}<div class="exs" data-ex="char-${k}" aria-hidden="true"></div><span class="cnt" aria-hidden="true">${S.sub[k] ? '×' + S.sub[k] : ''}</span></div>
-      <span class="tl">${l}</span><div class="step"><button type="button" data-sdec="${k}" aria-label="${l} 줄이기">−</button><output aria-live="polite">${S.sub[k]}종</output><button type="button" data-sinc="${k}" aria-label="${l} 늘리기">+</button></div></div>`).join('')}</div>
-    <div class="crow"><p class="pnote">색상만 다른 캐릭터는 1종으로 계산합니다. 견적서에 예시 캐릭터로 표시됩니다.</p>${focBtn('char', '캐릭터', f, n)}</div></section>`;
+    <div class="cbody">
+      <ul class="clist" aria-label="캐릭터 목록">${S.chars.map((c, i) => `<li data-cid="${c.id}"><span class="cspr" data-ex="char-${c.id}" aria-hidden="true"></span>
+        <label class="sr" for="cn-${c.id}">캐릭터 이름</label><input type="text" class="cname" id="cn-${c.id}" data-cname="${c.id}" maxlength="16" value="${esc(c.name)}">
+        <div class="seg canim" role="group" aria-label="${esc(c.name)} 애니메이션 양">${Object.entries(ANIM).map(([k, a]) => `<button type="button" data-canim="${c.id}" data-v="${k}" aria-pressed="${c.anim === k}" title="${a.d}">${a.l}</button>`).join('')}</div>
+        <button type="button" class="cdel" data-cdel="${c.id}" aria-label="${esc(c.name)} 지우기">✕</button></li>`).join('') || '<li class="cnone">캐릭터가 없습니다. 아래에서 추가하십시오.</li>'}</ul>
+      <form class="cadd" data-cadd><label class="sr" for="caName">새 캐릭터 이름</label><input type="text" id="caName" maxlength="16" placeholder="캐릭터 이름 (예: 슬라임)">
+        <div class="seg" role="group" aria-label="새 캐릭터 애니메이션 양">${Object.entries(ANIM).map(([k, a]) => `<button type="button" data-caanim="${k}" aria-pressed="${(S.caAnim || 'mid') === k}" title="${a.d}">${a.l}</button>`).join('')}</div>
+        <button type="submit" class="btn2">캐릭터 추가</button></form>
+    </div>
+    <div class="crow"><p class="pnote">애니메이션 양 · 적음: 대기·이동 / 중간: 공격·피격까지 / 많음: 스킬·연출까지. 색상만 다른 캐릭터는 1종으로 계산합니다.</p>${focBtn('char', '캐릭터', f, n)}</div></section>`;
   return `<div class="atile ${n ? '' : 'zero'} ${f ? 'foc' : ''}" data-slot="${x.id}"><div class="abox"><div class="exs flat" data-ex="${x.id}" aria-hidden="true"></div><span class="cnt" id="bd-${x.id}" aria-hidden="true">${txt ? (n ? '✓' : '') : (n ? '×' + n : '')}</span>
       ${f ? '<span class="ribbon">◆ 공들이기</span>' : ''}</div>
     <span class="tl">${icoTag('a-' + x.id, 'sm')}${x.label}</span><span class="td">${x.desc}</span>
@@ -1381,6 +1506,15 @@ function bagSum() {
   paintIcos($('#bagList'));
 }
 
+/* 캐릭터 목록: 이름 고치기와 추가 */
+document.addEventListener('change', e => { const c = e.target.dataset && e.target.dataset.cname && S.chars && S.chars.find(x => x.id === e.target.dataset.cname); if (!c) return; c.name = e.target.value.trim().slice(0, 16) || c.name; e.target.value = c.name; });
+document.addEventListener('submit', e => {
+  if (!e.target.matches || !e.target.matches('[data-cadd]')) return; e.preventDefault();
+  const inp = e.target.querySelector('#caName'), nm = inp.value.trim();
+  if (!nm) { inp.focus(); toast('캐릭터 이름을 입력하십시오.'); return; }
+  S.chars.push(newChar(nm, S.caAnim || 'mid')); syncChars(); slotUpdate('char');
+  const ni = document.querySelector('#caName'); if (ni) ni.focus(); toast(`'${nm}' 캐릭터를 추가했습니다.`);
+});
 /* ---------- 에셋 칸 예시 그림: 개수에 맞춰 늘고 줄어요 ---------- */
 let EXN = {};
 function sceneThumb(cv, seed, pixel) {
@@ -1407,10 +1541,7 @@ function fillEx(id) {
   const st = sprStyle();
   const put = (box, nodes, n, shown) => { box.innerHTML = ''; nodes.forEach((c, i) => { if (i >= (EXN[box.dataset.ex] ?? 0)) c.classList.add('new'); box.appendChild(c); }); if (n > shown) box.insertAdjacentHTML('beforeend', `<span class="more">+${n - shown}</span>`); EXN[box.dataset.ex] = nodes.length; };
   if (id === 'char') {
-    const sz = { hero: 44, enemy: 36, boss: 54, prop: 30 }, cap = { hero: 2, enemy: 2, boss: 1, prop: 2 };
-    SUB.forEach(([k]) => { const box = document.querySelector(`[data-ex="char-${k}"]`); if (!box) return; const n = S.sub[k], show = Math.min(n, cap[k]);
-      if (!n) { box.innerHTML = '<span class="none">없음</span>'; EXN[box.dataset.ex] = 0; return; }
-      put(box, Array.from({ length: show }, (_, i) => { const c = sizeSprite(sprite(k, i), 2); c.style.imageRendering = st.pixel ? 'pixelated' : 'auto'; c.classList.add('bob'); c.style.animationDelay = `${-i * .3}s`; const w = document.createElement('span'); w.appendChild(c); return w; }), n, show); });
+    S.chars.forEach((c, i) => { const box = document.querySelector(`[data-ex="char-${c.id}"]`); if (!box) return; const cv = sizeSprite(sprite(charKind(c, i), i), 2); cv.style.imageRendering = st.pixel ? 'pixelated' : 'auto'; box.innerHTML = ''; box.appendChild(cv); });
     return;
   }
   const box = document.querySelector(`[data-ex="${id}"]`); if (!box) return; const n = S.cnt[id];
@@ -1682,13 +1813,13 @@ function drawSprite(seed, kind, N, smooth) {
 }
 function sizeSprite(cv, scale) { cv.style.width = cv.width / cv._base * scale + 'px'; cv.style.height = cv.height / cv._base * scale + 'px'; return cv; }
 function castHTML(R, p) {
-  if (!S.cnt.char || !S.sub) return '';
-  const tool = p.rows.char ? p.rows.char.n : '직접 그리기', cap = { hero: 2, enemy: 8, boss: 3, prop: 4 };
-  const groups = SUB.filter(([k]) => S.sub[k] > 0).map(([k, l]) => { const n = S.sub[k], show = Math.min(n, cap[k]); return `<div class="grp ${k}"><div class="row">${Array.from({ length: show }, (_, i) => `<span class="spr" data-k="${k}" data-i="${i}"></span>`).join('')}${n > show ? `<span class="more">+${n - show}</span>` : ''}</div><p class="gl"><b>${l}</b> ${n}종</p></div>`; }).join('');
+  if (!S.cnt.char || !S.chars || !S.chars.length) return '';
+  const tool = p.rows.char ? p.rows.char.n : '직접 그리기', show = S.chars.slice(0, 12);
+  const groups = `<div class="grp clist2">${show.map((c, i) => `<figure class="cfig"><span class="spr" data-k="${charKind(c, i)}" data-i="${i}"></span><figcaption>${esc(c.name)}<small>애니메이션 ${ANIM[c.anim].l}</small></figcaption></figure>`).join('')}${S.chars.length > show.length ? `<span class="more">+${S.chars.length - show.length}</span>` : ''}</div>`;
   const dirs = R.dirsN === 1 ? (R.dirWhy === '3d' ? '3D 모델 1개씩' : '방향 그림 없이 1장씩') : `${R.dirsN}방향씩`;
-  return `<section class="cast" aria-label="이번 견적으로 만들 캐릭터 예시"><div class="cast-h"><h2>제작 대상 캐릭터 예시</h2></div>
+  return `<section class="cast" aria-label="이번 견적으로 만들 캐릭터"><div class="cast-h"><h2>제작 대상 캐릭터 ${S.chars.length}종</h2></div>
     <div class="stage" id="castStage">${groups}</div>
-    <p class="fine">무작위로 생성한 예시 이미지입니다. 실제 캐릭터는 ${/^직접/.test(tool) ? '직접 제작합니다' : esc(tool) + ' 도구로 생성합니다'} · 캐릭터마다 ${dirs}</p></section>`;
+    <p class="fine">그림은 무작위로 만든 예시입니다. 실제 캐릭터는 ${/^직접/.test(tool) ? '직접 제작합니다' : esc(tool) + ' 도구로 생성합니다'} · 캐릭터마다 ${dirs}</p></section>`;
 }
 const KOFF = { hero: 0, enemy: 1, boss: 2, prop: 3, bg: 4, illus: 5 };
 const seedFor = (k, i) => (S.castSeed + KOFF[k] * 100003 + i * 7919) >>> 0;
@@ -1726,14 +1857,14 @@ function renderReceipt() {
   const amt = g => g.paid ? (g.p ? fmtW(g.p) : '한 번 ' + fmtW(g.once)) : g.own ? '보유 · 0원' : '무료';
   const costTxt = a => ownedList().some(o => o.id === a.id) ? '보유 · 0원' : (a.cost.m ? '월 ' + fmtW(a.cost.m) : a.cost.o ? '한 번 ' + fmtW(a.cost.o) : '무료') + (a.cost.e ? ' (추정)' : '');
   const tips = rcpTips(R);
-  $('#main').innerHTML = `<div class="qhead"><div><p class="kick">3단계 · 견적서</p><h1 class="qtitle">견적서</h1><p class="qsub">선택한 게임 조건과 에셋을 기준으로 예산 범위 내 도구 조합을 산정한 결과입니다.</p></div></div>
+  $('#main').innerHTML = `<div class="qhead"><div><p class="kick">견적서</p><h1 class="qtitle">견적서</h1><p class="qsub">선택한 게임 조건과 에셋을 기준으로 예산 범위 내 도구 조합을 산정한 결과입니다.</p></div></div>
     ${castHTML(R, p)}
     <div class="rcpw"><section class="rcp" aria-label="견적 영수증">
       <div class="rcp-top"><b>MAP</b><span>MY ASSET PRESET · 견적 영수증</span><small>${stamp}${PF.name ? ' · ' + esc(PF.name) + ' 님' : ''}</small></div>
       <div class="rsec"><p class="rk">게임</p><p class="rgame">${esc(game)}</p></div>
       <div class="rsec"><p class="rk"><span>에셋</span><span>담당 도구</span></p>
         <ul class="rl">${R.assets.length ? R.assets.map(x => `<li class="ln"><span class="ri">${icoTag('a-' + x.id, 'sm')}${x.label} ${x.id === 'text' ? '' : `<em>×${S.cnt[x.id]}${x.unit}</em>`}${R.focus.includes(x.id) ? '<i class="rf">◆</i>' : ''}</span><span class="rt ${p.rows[x.id].own ? 'own' : p.rows[x.id].paid ? 'paid' : 'free'}">${esc(p.rows[x.id].n)}${p.rows[x.id].st === 'l' ? '<i class="lst">검증 전</i>' : ''}${p.rows[x.id].swap ? '<i class="sw-mk">직접 선택</i>' : ''}</span></li>`).join('') : '<li class="ln"><span class="ri">에셋 없음</span><span></span></li>'}</ul>
-        <p class="rcalc ln">에셋 ${R.assetTotal}개 + 방향 추가 ${R.extra}장 = <b>총 제작 수량 ${R.make}장</b>${R.dirsN === 1 ? ' · 방향 그림 없음' : ''}</p></div>
+        <p class="rcalc ln">에셋 ${R.assetTotal}개 + 방향·애니메이션 추가 ${R.extra}장 = <b>총 제작 수량 ${R.make}장</b>${R.dirsN === 1 ? ' · 방향 그림 없음' : ` · 캐릭터마다 ${R.dirsN}방향`}</p></div>
       <div class="rsec"><p class="rk"><span>월 비용</span><span></span></p>
         <ul class="rl">${p.groups.length ? p.groups.map(g => `<li class="ln" data-p="${g.paid ? g.p : 0}"><span class="ri">${COMM.tools.some(x => x.name === g.n) ? `<button type="button" class="tbtn" data-tool="${COMM.tools.find(x => x.name === g.n).id}">${esc(g.n)}</button>` : esc(g.n)}</span><span class="amt ${g.paid ? '' : g.own ? 'own' : 'free'}">${amt(g)}</span></li>`).join('') : '<li class="ln"><span class="ri">-</span><span class="amt free">0원</span></li>'}</ul></div>
       <div class="rtot"><span><span class="coin" id="coin" aria-hidden="true">₩</span>합계 (월)</span><b id="sumB">0원</b></div>
@@ -1743,7 +1874,7 @@ function renderReceipt() {
     </section>
     <aside class="rside">
       <section class="pnl rtips"><h2 class="ptab">조정 안내</h2>${tips.length ? `<ul>${tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '<p class="fxl">현재 조건에서 조정할 항목이 없습니다.</p>'}</section>
-      ${R.assets.length ? `<section class="pnl ralts" aria-labelledby="altT"><h2 class="ptab" id="altT">다른 선택지</h2><p class="fxl">고른 그림체(${R.cls.map(c => CLSN[c]).join('·')})에 맞는 도구입니다. 검증 전 도구는 자동 견적에 넣지 않으며, 직접 고르면 해당 에셋에만 반영됩니다.</p>
+      ${R.assets.length ? `<section class="pnl ralts" aria-labelledby="altT"><h2 class="ptab" id="altT">다른 선택지</h2><p class="fxl">고른 그림체(${R.cls.map(c => CLSN[c]).join('·')})에 맞는 도구입니다. 직접 고르면 해당 에셋에만 반영됩니다.</p>
         ${R.assets.map(x => { const al = R.alts[x.id], sw = S.swap[x.id] && p.rows[x.id].swap; return `<details data-alt="${x.id}" ${S.altOpen === x.id ? 'open' : ''}><summary><b>${x.label}</b><span>${esc(p.rows[x.id].n)}</span><em>${al.length}개</em></summary>
           ${sw ? `<button type="button" class="btn2 unsw" data-unswap="${x.id}">자동 견적으로 되돌리기</button>` : ''}
           ${al.length ? `<ul class="alts">${al.map(a => `<li><span class="an"><button type="button" class="tbtn" data-tool="${a.id}">${esc(a.n)}</button>${a.st === 'l' ? '<i class="lst">검증 전</i>' : ''}</span><span class="ap">${costTxt(a)}</span><small>${METHN[a.m]}${a.note ? ' · ' + esc(a.note) : ''}${a.gpu ? ` · 그래픽카드 메모리 ${a.gpu}GB 이상` : ''}</small><button type="button" class="btn2 sw" data-swap="${x.id}" data-to="${a.id}" aria-label="${josa(x.label, '을', '를')} ${esc(ro(a.n, a.id))} 바꾸기">이걸로</button></li>`).join('')}</ul>` : '<p class="fxl" style="padding:0 12px 10px">지금 그림체에 맞는 다른 도구가 없습니다.</p>'}</details>`; }).join('')}</section>` : ''}
@@ -2062,7 +2193,7 @@ function renderHome() {
   stopSeq(); const going = S.lastFlow && FLOW.includes(S.lastFlow);
   HM.items = [
     ...(going ? [['continue', '이어서 진행', `${{ q: '게임 정보', assets: '에셋 구성', score: '견적 정산', receipt: '견적서' }[S.lastFlow]} 단계부터 이어서 진행합니다`]] : []),
-    ['new', '새 견적 작성', '장르, 그림체, 시점, 예산 순서로 견적을 작성합니다'], ...(HOOK.homeItems ? HOOK.homeItems() : []), ['dex', '커뮤니티', '도구별 이용 후기와 결과물을 확인합니다'], ['games', '내 견적서 확인', HOOK.gamesDesc ? HOOK.gamesDesc() : '저장한 견적서를 다시 확인합니다']];
+    ['new', '새 견적 작성', '예산, 장르, 그림체, 시점 순서로 견적을 작성합니다'], ...(HOOK.homeItems ? HOOK.homeItems() : []), ['dex', '커뮤니티', '도구별 이용 후기와 결과물을 확인합니다'], ['games', '내 견적서 확인', HOOK.gamesDesc ? HOOK.gamesDesc() : '저장한 견적서를 다시 확인합니다']];
   HM.i = 0;
   $('#main').innerHTML = `<section class="ts" aria-label="처음 화면">
     <span class="fi a" data-fi="0" aria-hidden="true"></span><span class="fi b" data-fi="1" aria-hidden="true"></span><span class="fi c" data-fi="2" aria-hidden="true"></span><span class="fi d" data-fi="3" aria-hidden="true"></span>
@@ -2225,6 +2356,7 @@ function drawBg(g, W, H, t) {
 }
 
 /* ---------- 도구 도감(커뮤니티) ---------- */
+/* 🔒 LOCK:comm-pool */
 const COMM = {"tools":[{"id":"pixellab","name":"PixelLab","bill":"구독","cats":"obj scene ui","price":"월 17,701원부터","av":"#cba6f7","rev":[{"who":"도트하는곰","star":4.5,"text":"도트 캐릭터 동작은 이만한 게 없어요."},{"who":"던전메이커","star":3.5,"text":"타일은 아쉬워요."},{"who":"슬라임공장","star":4.5,"text":"가격 대비 좋아요."},{"who":"밤샘개발","star":4,"text":"8방향은 손이 가요."}]},{"id":"retro","name":"Retro Diffusion","bill":"한 번 구매","cats":"obj scene","price":"한 번 29,502원부터","av":"#f5c2e7","rev":[{"who":"레트로덕후","star":4.5,"text":"Aseprite 쓰는 사람에게 딱이에요."},{"who":"도트연습생","star":3.5,"text":"동작은 따로 그려야 해요."}]},{"id":"zimage","name":"Z-Image","bill":"무료 · 내 PC","cats":"obj scene ui illus","price":"무료","av":"#f9e2af","rev":[{"who":"로컬파","star":3.5,"text":"무료지만 설치와 사양이 걸려요."},{"who":"무료만씀","star":3,"text":"도트엔 잘 안 맞아요."}]},{"id":"unityai","name":"Unity AI","bill":"구독 + 크레딧(종량제)","cats":"obj ui sfx","price":"월 14,751원부터","av":"#cdd6f4","rev":[{"who":"유니티러","star":3.5,"text":"에디터 안에서 끝나는 게 장점, 크레딧은 아쉬워요."}]},{"id":"midjourney","name":"Midjourney","bill":"구독","cats":"obj scene ui illus","price":"월 14,751원부터","av":"#b4befe","rev":[{"who":"일러하는개발자","star":5,"text":"일러스트 품질은 최고예요."},{"who":"카툰러","star":3.5,"text":"게임 에셋으로 쪼개기는 어려워요."},{"who":"카드게임러","star":4.5,"text":"그림체 맞추는 법만 익히면 좋아요."}]},{"id":"meshy","name":"Meshy","bill":"구독","cats":"obj scene","price":"월 29,502원부터","av":"#94e2d5","rev":[{"who":"로우폴리","star":4,"text":"초안 모델로 좋아요."},{"who":"3D입문","star":3.5,"text":"소품은 그대로 써요."}]},{"id":"eleven","name":"ElevenLabs","bill":"구독","cats":"sfx","price":"월 8,851원부터","av":"#fab387","rev":[{"who":"사운드러","star":4.5,"text":"효과음 품질이 좋아요."},{"who":"호러개발","star":4,"text":"길이 조절이 아쉬워요."}]},{"id":"suno","name":"Suno","bill":"구독","cats":"bgm","price":"월 14,751원부터","av":"#f2cdcd","rev":[{"who":"루프장인","star":4.5,"text":"게임 음악 초안으로 충분해요."},{"who":"퍼즐러","star":4.5,"text":"메뉴 음악은 그대로 썼어요."},{"who":"RPG꿈나무","star":4,"text":"내려받기 한도를 챙기세요."}]},{"id":"claude","name":"Claude","bill":"구독","cats":"code text","price":"월 29,502원부터","av":"#fab387","rev":[{"who":"점프킹","star":4.5,"text":"게임 코드 초안은 빨라요."},{"who":"퍼즐러","star":4.5,"text":"테스트까지 같이 짜 줘요."},{"who":"비주얼노벨러","star":4,"text":"대사 초안에도 써요."}]},{"id":"copilot","name":"GitHub Copilot","bill":"구독","cats":"code","price":"월 14,751원부터","av":"#b4befe","rev":[{"who":"유니티러","star":4,"text":"자동 완성이 편해요."}]},{"id":"jsfxr","name":"jsfxr","bill":"무료","cats":"sfx","price":"무료","av":"#89b4fa","rev":[{"who":"jsfxr파","star":4.5,"text":"8비트 소리는 이거면 돼요."}]},{"id":"kenney","name":"Kenney","bill":"무료","cats":"obj scene ui","price":"무료","av":"#a6e3a1","rev":[{"who":"프로토타이퍼","star":4.5,"text":"프로토타입엔 최고예요."}]},{"id":"aseprite","name":"Aseprite","bill":"한 번 구매","cats":"obj scene ui illus","price":"한 번 29,502원","av":"#cdd6f4","rev":[{"who":"도트하는곰","star":5,"text":"도트 작업의 기본 도구예요."},{"who":"레트로덕후","star":4.5,"text":"확장 기능이 많아요."}]}],"works":[{"id":"w01","t":"pixellab","cat":"obj","who":"도트하는곰","when":"3일 전","title":"32px 기사 대기·걷기·공격","star":4.5,"sat":"over","how":"human","tries":3,"prompt":"32x32 pixel art knight, side view, idle, walk, attack","note":"갑옷 무늬가 프레임마다 조금씩 달라서 직접 맞췄어요. 팔레트를 고정하면 덜 흔들려요.","helpful":24,"same":9,"diff":2,"comments":[{"id":"c1","who":"픽셀초보","when":"2일 전","text":"팔레트 고정은 어디서 해요?","replies":[{"id":"c1r1","who":"도트하는곰","when":"2일 전","text":"생성 옵션의 색상 제한에서 8색으로 잡았어요."}]},{"id":"c2","who":"인디하는중","when":"1일 전","text":"공격 모션이 생각보다 자연스럽네요.","replies":[]}],"ago":3},{"id":"w02","t":"pixellab","cat":"obj","who":"슬라임공장","when":"1주 전","title":"슬라임 4종 튀는 동작","star":4.5,"sat":"over","how":"as","tries":2,"prompt":"32x32 pixel slime, bounce animation, 6 frames","note":"단순한 몬스터는 거의 그대로 썼어요.","helpful":18,"same":7,"diff":1,"comments":[],"ago":7},{"id":"w03","t":"pixellab","cat":"obj","who":"밤샘개발","when":"2주 전","title":"탑다운 NPC 8방향","star":3.5,"sat":"meet","how":"both","tries":6,"prompt":"top-down villager, 8 directions, walk cycle","note":"8방향은 방향마다 얼굴이 달라져서 다시 뽑고 직접도 손봤어요.","helpful":15,"same":4,"diff":3,"comments":[{"id":"c3","who":"쿼터뷰장인","when":"1주 전","text":"방향 맞추는 데 얼마나 걸렸어요?","replies":[{"id":"c3r1","who":"밤샘개발","when":"1주 전","text":"한 캐릭터에 저녁 한 번 정도요."},{"id":"c3r2","who":"쿼터뷰장인","when":"6일 전","text":"참고할게요, 고마워요."}]}],"ago":14},{"id":"w04","t":"pixellab","cat":"obj","who":"점프킹","when":"3주 전","title":"보스 64px 공격 패턴","star":4,"sat":"meet","how":"aiedit","tries":5,"prompt":"64x64 pixel boss, heavy slam attack","note":"큰 캐릭터는 몇 번 다시 고치게 하니 괜찮아졌어요.","helpful":11,"same":5,"diff":1,"comments":[],"ago":21},{"id":"w05","t":"pixellab","cat":"scene","who":"타일러","when":"5일 전","title":"숲 타일셋 한 세트","star":3.5,"sat":"meet","how":"human","tries":4,"prompt":"forest tileset, 16x16, seamless","note":"이음새가 안 맞는 타일은 직접 고쳤어요.","helpful":9,"same":3,"diff":2,"comments":[],"ago":5},{"id":"w06","t":"pixellab","cat":"scene","who":"던전메이커","when":"2주 전","title":"던전 벽·바닥 타일","star":3.5,"sat":"under","how":"both","tries":7,"prompt":"dungeon wall and floor tiles, 32x32","note":"바닥은 좋았는데 벽 모서리는 결국 손으로 그렸어요.","helpful":7,"same":2,"diff":2,"comments":[],"ago":14},{"id":"w07","t":"pixellab","cat":"ui","who":"버튼장인","when":"4일 전","title":"아이템 아이콘 30개","star":4,"sat":"over","how":"as","tries":2,"prompt":"pixel item icons, potion, sword, shield, 16x16","note":"아이콘은 거의 그대로 쓸 만했어요.","helpful":20,"same":8,"diff":1,"comments":[],"ago":4},{"id":"w08","t":"retro","cat":"obj","who":"레트로덕후","when":"1주 전","title":"Aseprite 안에서 바로 뽑은 기사","star":4,"sat":"meet","how":"human","tries":3,"prompt":"knight, 32x32, side view","note":"Aseprite에서 바로 고칠 수 있어서 편했어요. 동작은 직접 그렸어요.","helpful":12,"same":5,"diff":1,"comments":[],"ago":7},{"id":"w09","t":"retro","cat":"obj","who":"도트연습생","when":"3주 전","title":"몬스터 정지 그림 6종","star":3.5,"sat":"meet","how":"human","tries":4,"prompt":"pixel monster sprites, idle pose","note":"정지 그림은 좋았는데 동작은 따로 그려야 해요.","helpful":6,"same":2,"diff":1,"comments":[],"ago":21},{"id":"w10","t":"retro","cat":"scene","who":"타일러","when":"1주 전","title":"마을 타일셋","star":4.5,"sat":"over","how":"as","tries":2,"prompt":"village tileset, seamless, 16x16","note":"타일 이음새가 PixelLab보다 잘 맞았어요.","helpful":14,"same":6,"diff":0,"comments":[{"id":"c4","who":"던전메이커","when":"6일 전","text":"던전 타일도 잘 되나요?","replies":[{"id":"c4r1","who":"타일러","when":"6일 전","text":"벽 모서리는 비슷하게 손이 갔어요."}]}],"ago":7},{"id":"w11","t":"zimage","cat":"obj","who":"로컬파","when":"2주 전","title":"내 PC로 뽑은 도트 캐릭터","star":3,"sat":"under","how":"both","tries":9,"prompt":"pixel art character, 32x32, side view","note":"도트 크기가 일정하지 않아서 정리하는 데 손이 많이 갔어요.","helpful":8,"same":4,"diff":1,"comments":[],"ago":14},{"id":"w12","t":"zimage","cat":"illus","who":"로컬파","when":"1주 전","title":"컷신 일러스트 4장","star":4,"sat":"over","how":"aiedit","tries":6,"prompt":"fantasy forest at dusk, painterly","note":"일러스트는 무료치고 괜찮아요. 처음 설치가 오래 걸려요.","helpful":10,"same":4,"diff":1,"comments":[],"ago":7},{"id":"w13","t":"zimage","cat":"scene","who":"무료만씀","when":"3주 전","title":"배경 한 장","star":3,"sat":"meet","how":"human","tries":5,"prompt":"pixel art background, mountains","note":"도트 느낌을 살리려면 축소 후 다듬어야 해요.","helpful":4,"same":2,"diff":1,"comments":[],"ago":21},{"id":"w14","t":"zimage","cat":"ui","who":"무료만씀","when":"2주 전","title":"메뉴 버튼 세트","star":3.5,"sat":"meet","how":"human","tries":4,"prompt":"game menu buttons, flat","note":"글자는 직접 넣었어요.","helpful":3,"same":1,"diff":0,"comments":[],"ago":14},{"id":"w15","t":"unityai","cat":"obj","who":"유니티러","when":"4일 전","title":"에디터 안에서 만든 스프라이트","star":3.5,"sat":"meet","how":"aiedit","tries":5,"prompt":"pixel art enemy sprite","note":"에디터를 벗어나지 않아서 편했지만 크레딧이 금방 줄어요.","helpful":9,"same":3,"diff":2,"comments":[],"cost":{"krw":2400,"note":"크레딧 약 40개"},"ago":4},{"id":"w16","t":"unityai","cat":"sfx","who":"유니티러","when":"1주 전","title":"점프·착지 효과음","star":3,"sat":"under","how":"aiedit","tries":6,"prompt":"retro jump sound","note":"도트 게임용 소리는 jsfxr이 더 잘 맞았어요.","helpful":5,"same":2,"diff":1,"comments":[],"cost":{"krw":900,"note":"크레딧 약 15개"},"ago":7},{"id":"w17","t":"midjourney","cat":"illus","who":"일러하는개발자","when":"2일 전","title":"스토어 대표 이미지","star":5,"sat":"over","how":"human","tries":4,"prompt":"game key art, hero standing on cliff, dramatic light","note":"로고 자리만 비워서 뽑고 글자는 직접 넣었어요. Basic이라 만든 그림이 공개돼요.","helpful":31,"same":12,"diff":1,"comments":[{"id":"c5","who":"스토어준비중","when":"1일 전","text":"캡슐 크기별로 다시 뽑았어요?","replies":[{"id":"c5r1","who":"일러하는개발자","when":"1일 전","text":"큰 것 하나 뽑고 잘라서 썼어요."}]}],"ago":2},{"id":"w18","t":"midjourney","cat":"illus","who":"카드게임러","when":"1주 전","title":"카드 그림 12장","star":4.5,"sat":"over","how":"aiedit","tries":3,"prompt":"tarot style card illustration, flat colors","note":"같은 그림체로 맞추는 게 일이었지만 결과는 만족해요.","helpful":17,"same":6,"diff":2,"comments":[],"ago":7},{"id":"w19","t":"midjourney","cat":"obj","who":"카툰러","when":"2주 전","title":"카툰 캐릭터 정면 그림","star":3.5,"sat":"meet","how":"human","tries":5,"prompt":"cartoon character sheet, front view","note":"동작용으로 쪼개려면 다시 그려야 해요.","helpful":6,"same":2,"diff":1,"comments":[],"ago":14},{"id":"w20","t":"midjourney","cat":"ui","who":"카툰러","when":"3주 전","title":"카툰 UI 프레임","star":3.5,"sat":"meet","how":"human","tries":4,"prompt":"cartoon game UI frame","note":"틀은 좋았고 9분할은 직접 나눴어요.","helpful":4,"same":1,"diff":1,"comments":[],"ago":21},{"id":"w21","t":"meshy","cat":"obj","who":"로우폴리","when":"5일 전","title":"로우폴리 몬스터 3종","star":4,"sat":"meet","how":"human","tries":4,"prompt":"low poly goblin, game ready","note":"면 수 정리를 Blender에서 했어요. 동작은 Mixamo로 붙였어요.","helpful":13,"same":5,"diff":1,"comments":[],"ago":5},{"id":"w22","t":"meshy","cat":"obj","who":"3D입문","when":"2주 전","title":"소품 10개","star":3.5,"sat":"meet","how":"as","tries":2,"prompt":"low poly barrel, crate, lantern","note":"소품은 그대로 쓸 만했어요.","helpful":8,"same":3,"diff":0,"comments":[],"ago":14},{"id":"w23","t":"eleven","cat":"sfx","who":"사운드러","when":"3일 전","title":"타격음 20개","star":4.5,"sat":"over","how":"as","tries":2,"prompt":"sword hit, short, punchy","note":"설명만 잘 쓰면 거의 그대로 써요.","helpful":22,"same":8,"diff":1,"comments":[{"id":"c6","who":"jsfxr파","when":"2일 전","text":"도트 게임에도 어울려요?","replies":[{"id":"c6r1","who":"사운드러","when":"2일 전","text":"8비트 느낌은 jsfxr이 더 나아요. 타격음은 이쪽이 좋았어요."}]}],"ago":3},{"id":"w24","t":"eleven","cat":"sfx","who":"호러개발","when":"2주 전","title":"공포 분위기 효과음","star":4,"sat":"meet","how":"aiedit","tries":4,"prompt":"creaking door, distant footsteps","note":"길이를 맞추려고 몇 번 다시 뽑았어요.","helpful":9,"same":3,"diff":1,"comments":[],"ago":14},{"id":"w25","t":"jsfxr","cat":"sfx","who":"jsfxr파","when":"1주 전","title":"점프·코인·피격 8비트 소리","star":4,"sat":"over","how":"human","tries":1,"note":"무료고 도트 게임에 잘 맞아요. 만드는 건 직접 해야 해요.","helpful":14,"same":6,"diff":0,"comments":[],"ago":7},{"id":"w27","t":"suno","cat":"bgm","who":"루프장인","when":"4일 전","title":"스테이지 음악 다섯 곡","star":4.5,"sat":"over","how":"human","tries":3,"prompt":"chiptune stage theme, loopable, no vocals","note":"반복 구간을 자르는 데 시간이 더 걸렸어요. 유료 플랜일 때 내려받았어요.","helpful":26,"same":10,"diff":1,"comments":[{"id":"c7","who":"음악몰라요","when":"3일 전","text":"루프는 어떤 프로그램으로 잘랐어요?","replies":[{"id":"c7r1","who":"루프장인","when":"3일 전","text":"무료 오디오 편집기로 잘랐어요."}]}],"ago":4},{"id":"w28","t":"suno","cat":"bgm","who":"퍼즐러","when":"1주 전","title":"메뉴 음악","star":4.5,"sat":"over","how":"as","tries":2,"prompt":"calm puzzle menu music, lo-fi","note":"그대로 썼어요.","helpful":12,"same":5,"diff":0,"comments":[],"ago":7},{"id":"w29","t":"suno","cat":"bgm","who":"RPG꿈나무","when":"3주 전","title":"보스전 음악","star":4,"sat":"meet","how":"aiedit","tries":6,"prompt":"epic boss battle, orchestral, no vocals","note":"가사 없는 곡으로 지정하는 걸 잊으면 안 돼요.","helpful":10,"same":4,"diff":1,"comments":[],"ago":21},{"id":"w31","t":"claude","cat":"code","who":"점프킹","when":"2일 전","title":"플랫포머 이동과 점프","star":4.5,"sat":"over","how":"human","tries":3,"note":"코요테 타임까지 넣어 달라고 하니 바로 됐어요. 구조는 제가 손봤어요.","helpful":19,"same":7,"diff":1,"comments":[],"ago":2},{"id":"w32","t":"claude","cat":"code","who":"퍼즐러","when":"1주 전","title":"퍼즐 판정 로직","star":4.5,"sat":"over","how":"aiedit","tries":4,"note":"테스트 케이스를 같이 달라고 하면 고치기 쉬워요.","helpful":11,"same":4,"diff":0,"comments":[],"ago":7},{"id":"w33","t":"claude","cat":"text","who":"비주얼노벨러","when":"2주 전","title":"NPC 대사 초안","star":4,"sat":"meet","how":"human","tries":3,"note":"말투는 직접 다듬어야 해요.","helpful":8,"same":3,"diff":1,"comments":[],"ago":14},{"id":"w34","t":"copilot","cat":"code","who":"유니티러","when":"2주 전","title":"인벤토리 저장","star":4,"sat":"meet","how":"human","tries":2,"note":"자동 완성 위주로 썼어요.","helpful":7,"same":3,"diff":1,"comments":[],"ago":14},{"id":"w35","t":"kenney","cat":"ui","who":"프로토타이퍼","when":"1주 전","title":"프로토타입용 UI","star":4,"sat":"over","how":"as","tries":1,"note":"프로토타입엔 충분해요. 정식 그림체와는 달라요.","helpful":9,"same":4,"diff":1,"comments":[],"ago":7},{"id":"w36","t":"midjourney","cat":"scene","who":"일러하는개발자","when":"1주 전","title":"카툰 배경 3장","star":4,"sat":"meet","how":"human","tries":4,"prompt":"cartoon forest background, side scroller","note":"층을 나누려면 직접 잘라야 해요.","helpful":7,"same":2,"diff":1,"comments":[],"ago":7}]};
 /* ---------- 도구 풀: 메인 서비스 DB와 같은 58개(검증 15 · 검증 전 43). 검증한 도구만 견적에 자동으로 넣고, 검증 전 도구는 '다른 선택지'로만 보여 준다 ---------- */
 const POOL = /*__POOL__*/[];
@@ -2261,11 +2393,13 @@ POOL.forEach(p => {
   if (t) { t.listed = p.st === 'l'; if (p.id === 'aseprite') t.price = poolPrice(p); return; }
   COMM.tools.push({ id: p.id, name: p.name, bill: p.bill, cats: CATO.filter(c => p.caps.some(x => x.c === c)).join(' '), price: poolPrice(p), av: p.col, rev: [], listed: p.st === 'l' });
 });
+/* 🔒 END:comm-pool */
+/* ---------- 커뮤니티 화면: 도구 목록·도구 페이지·결과물(커뮤니티 디자인 팀이 고치는 부분) ---------- */
 const CATN = { obj: '캐릭터·애니메이션', scene: '배경·맵', ui: 'UI·아이콘', illus: '일러스트', sfx: '효과음', bgm: '배경음악', code: '코드', text: '대사·글' };
 const GRP = { all: ['전체', null], art: ['그림', ['obj', 'scene', 'ui', 'illus']], sound: ['소리', ['sfx', 'bgm']], code: ['코드·글', ['code', 'text']] };
 const SATN = { over: '기대 이상', meet: '기대만큼', under: '기대 이하' }, HOWN = { as: 'AI 결과 그대로', aiedit: 'AI에게 다시 고치게 함', human: '사람이 직접 손봄', both: 'AI 수정 + 직접 손봄' };
 const TCOLS = ['#a99bff', '#5cd6c2', '#f2c46d', '#79b3ff', '#ff8089', '#63d297', '#f0a6ff', '#ffb37a', '#9fd0ff', '#d6e36b'];
-const DX = { tab: 'all', sort: 'star', cat: 'all', vonly: false };
+const DX = { tab: 'all', sort: 'star', cat: 'all', vonly: false, wsort: 'latest', q: '' };
 const tool = id => COMM.tools.find(x => x.id === id);
 const tcol = t => TCOLS[COMM.tools.indexOf(t) % TCOLS.length];
 const tStar = t => t.stat ? t.stat.star : t.rev.length ? t.rev.reduce((s, x) => s + x.star, 0) / t.rev.length : null;
@@ -2281,10 +2415,14 @@ function toolCard(t, i, asDiv) {
 }
 function workCard(w) {
   const t = tool(w.t);
-  return `<button type="button" class="wc" data-work="${w.id}">${w.img ? `<img class="th" src="${w.img}" alt="">` : `<canvas class="th" width="120" height="80" data-art="${w.id}" aria-hidden="true"></canvas>`}
-    <span class="wb"><b>${esc(w.title)}</b><span>${esc(t ? t.name : '')} · ${CATN[w.cat] || ''}</span>
-    <span class="meta"><span class="star">★ ${w.star.toFixed(1)}</span><span class="satc ${w.sat}">${SATN[w.sat]}</span><span style="color:var(--dim)">${esc(w.who)} · ${esc(w.when)}</span></span></span></button>`;
+  return `<button type="button" class="wc cm-wc" data-work="${w.id}"><span class="cm-thw">${w.img ? `<img class="th" src="${w.img}" alt="">` : `<canvas class="th" width="120" height="80" data-art="${w.id}" aria-hidden="true"></canvas>`}
+    <span class="cm-pill" style="color:${cmCatCol(w.cat)}">${CATN[w.cat] || ''}</span></span>
+    <span class="wb"><b>${esc(w.title)}</b>
+    <span class="cm-wmeta"><strong>${esc(t ? t.name : '')}</strong>${t && !t.listed ? '<i class="cm-ok">검증됨</i>' : ''}<span class="star">★ ${w.star.toFixed(1)}</span></span>
+    <span class="cm-by">${esc(w.who)} · ${esc(w.when)}</span></span></button>`;
 }
+/* 커뮤니티(도감·도구 페이지)에서는 견적 진행 단계 표시를 숨긴다. 다른 화면으로 가면 hud()가 다시 그린다 */
+new MutationObserver(() => { const m = $('#map'); if ((S.step === 'dex' || S.step === 'tool') && m.childElementCount) m.innerHTML = ''; }).observe($('#map'), { childList: true });
 function drawArts() { document.querySelectorAll('canvas[data-art]').forEach(c => { const w = COMM.works.find(x => x.id === c.dataset.art); if (w) workArt(c, w); }); }
 function workArt(cv, w) {
   const g = cv.getContext('2d'), W = cv.width, H = cv.height, seed = [...w.id].reduce((s, ch) => s * 31 + ch.charCodeAt(0), 7) >>> 0, R = rand(seed);
@@ -2300,18 +2438,33 @@ function workArt(cv, w) {
 }
 function renderDex() {
   stopSeq(); hidePeek();
-  const grp = GRP[DX.tab][1];
-  let list = COMM.tools.filter(t => (!grp || tcats(t).some(c => grp.includes(c))) && (!DX.vonly || !t.listed));
-  list = list.slice().sort((a, b) => DX.sort === 'star' ? (tStar(b) || 0) - (tStar(a) || 0) : worksOf(b.id).length - worksOf(a.id).length);
-  const recent = COMM.works.slice().sort((a, b) => (a.ago ?? 99) - (b.ago ?? 99)).slice(0, 8);
-  $('#main').innerHTML = `<div class="qhead"><div><p class="kick">커뮤니티</p><h1 class="qtitle">커뮤니티</h1><p class="qsub">도구 ${COMM.tools.length}종의 이용 후기와 결과물을 모은 페이지입니다. ‘검증 전’ 도구는 가격과 약관을 아직 확인 중이라 견적에 자동으로 넣지 않습니다. 표시된 글과 수치는 예시입니다.</p></div>
-      <button type="button" class="btn gold" data-act="upload">결과물 올리기 <span aria-hidden="true">＋</span></button></div>
-    <div class="dexbar"><div class="tabs" role="group" aria-label="도구 종류">${Object.entries(GRP).map(([k, [l]]) => `<button type="button" class="tab" data-tab="${k}" aria-pressed="${DX.tab === k}">${l}</button>`).join('')}</div>
-      <button type="button" class="tab" data-vonly aria-pressed="${DX.vonly}" title="검증 전 도구는 견적에 자동으로 넣지 않습니다">검증된 도구만</button>
-      <span class="sp" style="flex:1"></span><label class="sr" for="dexSort">정렬</label><select class="sel" id="dexSort"><option value="star" ${DX.sort === 'star' ? 'selected' : ''}>별점 높은 순</option><option value="works" ${DX.sort === 'works' ? 'selected' : ''}>결과물 많은 순</option></select></div>
-    <div class="dex">${list.map(t => toolCard(t, COMM.tools.indexOf(t))).join('')}</div>
-    <section class="sect" aria-labelledby="recT"><h2 id="recT">최근 올라온 결과물</h2><div class="feed">${recent.map(workCard).join('')}</div></section>`;
-  $('#dexSort').addEventListener('change', e => { DX.sort = e.target.value; renderDex(); });
+  const grp = GRP[DX.tab][1], q = DX.q.toLowerCase();
+  const inGrp = cats => !grp || cats.some(c => grp.includes(c));
+  let ws = COMM.works.filter(w => { const t = tool(w.t); return inGrp([w.cat]) && (!DX.vonly || (t && !t.listed)) && (!q || (w.title + ' ' + (t ? t.name : '')).toLowerCase().includes(q)); });
+  ws = ws.slice().sort((a, b) => DX.wsort === 'star' ? b.star - a.star : (a.ago ?? 99) - (b.ago ?? 99));
+  const wrest = ws.length - 8; if (!DX.wall) ws = ws.slice(0, 8);
+  /* 인기 도구: 위에서 고른 종류(전체·그림·소리·코드·글)와 '검증된 도구만'에 맞춰 순위를 다시 매긴다 */
+  const top = COMM.tools.filter(t => tRevN(t) > 0 && inGrp(tcats(t)) && (!DX.vonly || !t.listed)).sort((a, b) => cmScore(b) - cmScore(a)).slice(0, 5);
+  const sub = t => grp ? tcats(t).filter(c => grp.includes(c)).map(c => CATN[c]).slice(0, 2).join('·') : cmGrpName(t);
+  $('#main').innerHTML = `<div class="qhead cm-head"><div><h1 class="qtitle">커뮤니티</h1><p class="qsub">다른 개발자가 AI 도구로 만든 결과물과 이용 후기를 둘러보세요.</p></div>
+      <button type="button" class="btn gold" data-act="upload"><span aria-hidden="true">＋</span> 결과물 올리기</button></div>
+    <div class="dexbar cm-bar"><div class="tabs" role="group" aria-label="도구 종류">${Object.entries(GRP).map(([k, [l]]) => `<button type="button" class="tab" data-tab="${k}" aria-pressed="${DX.tab === k}">${l}</button>`).join('')}</div>
+      <span class="sp" style="flex:1"></span>
+      <label class="cm-check" title="검증 전 도구는 견적에 자동으로 넣지 않습니다"><input type="checkbox" id="dexV" ${DX.vonly ? 'checked' : ''}> 검증된 도구 결과물만</label>
+      <label class="cm-search"><span class="sr">검색</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" id="dexQ" value="${esc(DX.q)}" placeholder="결과물·도구 검색"></label>
+      <label class="sr" for="dexSort">정렬</label><select class="sel" id="dexSort">${[['latest', '최신순'], ['star', '평점 높은 순']].map(([v, l]) => `<option value="${v}" ${DX.wsort === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="cm-body"><div class="cm-grid">${ws.map(workCard).join('')}${ws.length ? '' : '<p class="cm-empty">조건에 맞는 결과물이 없습니다.</p>'}
+        <button type="button" class="cm-upcard" data-act="upload"><span class="cm-plus" aria-hidden="true">＋</span><b>내 결과물도 공유하기</b><span>사용한 도구와 함께 올리면 평가에 반영돼요</span></button>
+        ${!DX.wall && wrest > 0 ? `<div class="cm-more"><button type="button" class="btn2" data-cmore>결과물 ${wrest}개 더 보기</button></div>` : ''}</div>
+      <aside class="cm-side"><section class="cm-box" aria-labelledby="cmTopT" aria-live="polite"><div class="cm-boxh"><h2 id="cmTopT">${grp ? GRP[DX.tab][0] + ' ' : ''}인기 도구</h2><span>평가 수 반영</span></div>
+        ${top.length ? `<ol class="cm-rank">${top.map((t, i) => `<li><button type="button" data-tool="${t.id}"><span class="n">${i + 1}</span><span class="who"><b>${esc(t.name)}</b><small>${sub(t)} · ${esc(cmPrice(t.price))}</small></span><span class="sc"><span class="star">★ ${tStar(t).toFixed(1)}</span><small>평가 ${tRevN(t)}</small></span></button></li>`).join('')}</ol>` : '<p class="cm-note">아직 평가가 있는 도구가 없습니다.</p>'}</section>
+        <p class="cm-note">표시된 글과 수치는 예시입니다. ‘검증 전’ 도구는 가격과 약관을 아직 확인 중이라 견적에 자동으로 넣지 않습니다.</p></aside></div>`;
+  $('#dexSort').addEventListener('change', e => { DX.wsort = e.target.value; renderDex(); });
+  $('#dexV').addEventListener('change', e => { DX.vonly = e.target.checked; DX.wall = false; renderDex(); $('#dexV').focus(); });
+  /* 한글 입력 중(조합 중)에는 다시 그리지 않는다. 다시 그리면 입력란이 새로 만들어져 글자 조합이 끊긴다 */
+  const dexQ = () => { DX.q = $('#dexQ').value; DX.wall = false; renderDex(); const i = $('#dexQ'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
+  $('#dexQ').addEventListener('input', e => { if (!e.isComposing) dexQ(); });
+  $('#dexQ').addEventListener('compositionend', dexQ);
   drawArts(); nav(''); hud();
 }
 /* 도구 페이지 상단: 요금제·맡는 에셋·약관 메모(도구 풀 데이터) */
@@ -2356,13 +2509,13 @@ function renderTool() {
 }
 /* 결과물 자세히 보기 */
 function openWork(id) {
-  const w = COMM.works.find(x => x.id === id); if (!w) return; const t = tool(w.t), v = S.voted[w.id] || (S.voted[w.id] = { h: false, s: null }), open = w.mine || S.unlocked[w.id];
+  const w = COMM.works.find(x => x.id === id); if (!w) return; const t = tool(w.t), v = S.voted[w.id] || (S.voted[w.id] = { h: false, s: null }), open = w.mine || S.unlocked[w.id], noPrompt = cmNoPrompt(w);
   const cm = (c, rep) => `<li class="cm"><div class="who"><b>${esc(c.who)}</b>${esc(c.when)}</div><p>${esc(c.text)}</p>${rep ? '' : `<button type="button" class="ghost" data-act="reply" data-c="${c.id}" style="min-height:36px;padding:0">답글 달기</button>
     ${(c.replies || []).length ? `<ul class="rp">${c.replies.map(x => cm(x, true)).join('')}</ul>` : ''}<form class="cmf" data-rf="${c.id}" hidden><label class="sr" for="rp-${c.id}">답글</label><input type="text" id="rp-${c.id}" maxlength="200" placeholder="답글을 입력하십시오"><button type="submit" class="btn2">등록</button></form>`}</li>`;
-  $('#mdIn').innerHTML = `<div class="md-h"><div><p class="kick">${esc(t ? t.name : '')} · ${CATN[w.cat]}</p><h2 id="mdT">${esc(w.title)}</h2><p class="qsub" style="margin-top:4px">${esc(w.who)} · ${esc(w.when)}${w.mine ? ' · 내가 올린 결과물' : ''}</p></div><button type="button" class="x" data-act="close" aria-label="닫기">×</button></div>
+  $('#mdIn').innerHTML = `<div class="md-h"><div><p class="kick">${esc(t ? t.name : '')} · ${CATN[w.cat]}</p><h2 id="mdT">${esc(w.title)}</h2><p class="qsub" style="margin-top:4px">${esc(w.who)} · ${esc(w.when)}${w.mine ? ' · 내가 올린 결과물' : ''}${w.edited ? ' · 수정됨' : ''}</p>${w.mine ? `<button type="button" class="btn2" data-act="edit" style="margin-top:10px;min-height:40px">수정하기</button>` : ''}</div><button type="button" class="x" data-act="close" aria-label="닫기">×</button></div>
     ${w.img ? `<img class="hero" src="${w.img}" alt="${esc(w.title)}">` : `<canvas class="hero" width="120" height="80" data-art="${w.id}" role="img" aria-label="${esc(w.title)} 예시 그림"></canvas>`}
     <div class="stats4"><div><b class="star">★ ${w.star.toFixed(1)}</b>작성자 별점</div><div><b>${SATN[w.sat]}</b>만족감</div><div><b>${HOWN[w.how]}</b>고친 방식</div><div><b>${w.tries}번</b>재생성 횟수</div></div>
-    <section aria-label="프롬프트"><h3 style="margin-bottom:8px">쓴 프롬프트</h3>${open ? `<div class="prompt">${esc(w.prompt || '미입력')}</div>` : `<div class="lock"><b>토큰 ${TOKR.unlock}개로 열람할 수 있습니다</b><span style="color:var(--muted);font-size:14px">결과물 등록 또는 평가 작성 시 토큰이 지급됩니다. 지금 토큰 ${S.tok}개.</span><button type="button" class="btn2" data-act="unlock" style="justify-self:start">토큰 ${TOKR.unlock}개로 프롬프트 열람</button></div>`}</section>
+    <section aria-label="프롬프트"><h3 style="margin-bottom:8px">쓴 프롬프트</h3>${noPrompt ? `<p style="color:var(--muted)">작성자가 프롬프트를 남기지 않았습니다.</p>` : open ? `<div class="prompt">${esc(w.prompt || '미입력')}</div>` : `<div class="lock"><b>토큰 ${TOKR.unlock}개로 열람할 수 있습니다</b><span style="color:var(--muted);font-size:14px">결과물 등록 또는 평가 작성 시 토큰이 지급됩니다. 지금 토큰 ${S.tok}개.</span><button type="button" class="btn2" data-act="unlock" style="justify-self:start">토큰 ${TOKR.unlock}개로 프롬프트 열람</button></div>`}</section>
     ${w.note ? `<section><h3 style="margin-bottom:6px">작성자 메모</h3><p style="color:var(--muted)">${esc(w.note)}</p></section>` : ''}
     <section aria-label="평가"><h3 style="margin-bottom:8px">이 글이 도움이 되었습니까?</h3><div class="votes"><button type="button" data-act="helpful" aria-pressed="${v.h}">도움됨 ${w.helpful + (v.h ? 1 : 0)}</button><button type="button" data-act="same" aria-pressed="${v.s === 'same'}">비슷한 경험 ${w.same + (v.s === 'same' ? 1 : 0)}</button><button type="button" data-act="diff" aria-pressed="${v.s === 'diff'}">다른 경험 ${w.diff + (v.s === 'diff' ? 1 : 0)}</button></div></section>
     <section aria-label="댓글"><h3 style="margin-bottom:8px">댓글 ${w.comments.reduce((s, c) => s + 1 + (c.replies || []).length, 0)}</h3><ul class="cms">${w.comments.map(c => cm(c)).join('')}</ul>
@@ -2370,12 +2523,14 @@ function openWork(id) {
   const md = $('#md'); md.dataset.work = id; if (!md.open) md.showModal(); drawArts();
 }
 /* 결과물 올리기 */
-function openUpload(forTool) {
-  const U = { t: forTool || COMM.tools[0].id, cat: null, star: 0, sat: null, how: null, img: null };
+function openUpload(forTool, editId) {
+  const W = editId ? COMM.works.find(x => x.id === editId) : null;
+  const U = W ? { t: W.t, cat: W.cat, star: W.star, sat: W.sat, how: W.how, img: W.img, title: W.title, prompt: W.prompt || '', note: W.note || '', tries: String(W.tries ?? 1), own: true }
+    : { t: forTool || COMM.tools[0].id, cat: null, star: 0, sat: null, how: null, img: null };
   const draw = () => {
     const t = tool(U.t), cats = tcats(t); if (!cats.includes(U.cat)) U.cat = cats[0];
     const seg = (k, list) => `<div class="seg" role="group">${list.map(([v, l]) => `<button type="button" data-u="${k}" data-v="${v}" aria-pressed="${String(U[k]) === String(v)}">${l}</button>`).join('')}</div>`;
-    $('#mdIn').innerHTML = `<div class="md-h"><div><p class="kick">커뮤니티</p><h2 id="mdT">결과물 올리기</h2><p class="qsub" style="margin-top:4px">등록 시 토큰 ${TOKR.upload}개가 지급됩니다. ${HOOK.upload ? '운영자 확인 후 도감에 공개됩니다.' : '시안 단계로 새로고침하면 삭제됩니다.'}</p></div><button type="button" class="x" data-act="close" aria-label="닫기">×</button></div>
+    $('#mdIn').innerHTML = `<div class="md-h"><div><p class="kick">커뮤니티</p><h2 id="mdT">${W ? '결과물 수정' : '결과물 올리기'}</h2><p class="qsub" style="margin-top:4px">${W ? '고칠 항목을 바꾼 뒤 저장하십시오. 토큰은 다시 지급되지 않습니다.' : `등록 시 토큰 ${TOKR.upload}개가 지급됩니다. ${HOOK.upload ? '운영자 확인 후 도감에 공개됩니다.' : '시안 단계로 새로고침하면 삭제됩니다.'}`}</p></div><button type="button" class="x" data-act="close" aria-label="닫기">×</button></div>
       <form id="upF" class="md-in" style="padding:0" novalidate>
         <label class="f" for="upTool">도구<select class="sel" id="upTool">${COMM.tools.map(x => `<option value="${x.id}" ${x.id === U.t ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
         <div class="f"><span>에셋 종류</span>${seg('cat', cats.map(c => [c, CATN[c]]))}</div>
@@ -2384,19 +2539,31 @@ function openUpload(forTool) {
         <div class="f"><span>별점</span><div class="stars" role="group" aria-label="별점">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-u="star" data-v="${n}" aria-pressed="${U.star >= n}" aria-label="${n}점">★</button>`).join('')}</div></div><span class="err" id="eStar"></span>
         <div class="f"><span>기대와 비교하면</span>${seg('sat', Object.entries(SATN))}</div><span class="err" id="eSat"></span>
         <div class="f"><span>수정 방식</span>${seg('how', Object.entries(HOWN))}</div><span class="err" id="eHow"></span>
-        <label class="f" for="upTries">재생성 횟수<input type="number" id="upTries" min="1" max="99" value="1"></label>
-        <label class="f" for="upPrompt">쓴 프롬프트<textarea id="upPrompt" maxlength="500" placeholder="다른 이용자는 토큰 ${TOKR.unlock}개로 열람할 수 있습니다"></textarea></label>
+        <label class="f" for="upTries">재생성 횟수 (0~99, 처음 결과를 그대로 썼으면 0)<input type="text" id="upTries" inputmode="numeric" maxlength="2" value="1" aria-describedby="eTries"></label><span class="err" id="eTries" role="alert"></span>
+        <label class="f" for="upPrompt">쓴 프롬프트 (선택)<textarea id="upPrompt" maxlength="500" placeholder="다른 이용자는 토큰 ${TOKR.unlock}개로 열람할 수 있습니다"></textarea></label>
         <label class="f" for="upNote">메모 (선택)<textarea id="upNote" maxlength="300" placeholder="잘된 점과 수정한 점을 입력하십시오"></textarea></label>
         <label class="ckb" for="upOwn"><input type="checkbox" id="upOwn">본인이 제작한 결과물이며, 도구의 이용 약관을 준수합니다</label><span class="err" id="eOwn"></span>
-        <button type="submit" class="btn gold" style="justify-self:start">올리기 · 토큰 +${TOKR.upload}</button></form>`;
+        <button type="submit" class="btn gold" style="justify-self:start">${W ? '수정 저장' : `올리기 · 토큰 +${TOKR.upload}`}</button></form>`;
     if (U.img) $('#upPrev').innerHTML = `<img src="${U.img}" alt="고른 그림 미리보기">`;
     $('#upTool').addEventListener('change', e => { keep(); U.t = e.target.value; draw(); });
     $('#upFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) { U.file = f; U.img = URL.createObjectURL(f); $('#upPrev').innerHTML = `<img src="${U.img}" alt="고른 그림 미리보기">`; } });
-    $('#upF').addEventListener('click', e => { const b = e.target.closest('[data-u]'); if (!b) return; keep(); U[b.dataset.u] = b.dataset.u === 'star' ? +b.dataset.v : b.dataset.v; draw(); });
+    $('#upF').addEventListener('click', e => { const b = e.target.closest('[data-u]'); if (!b) return; keep(); const k = b.dataset.u, val = k === 'star' ? +b.dataset.v : b.dataset.v;
+      U[k] = (k === 'sat' || k === 'how' || k === 'star') && U[k] === val ? (k === 'star' ? 0 : null) : val; draw(); });
+    /* 입력하는 동안 잘못된 값을 바로 알려 주고, 고치면 지운다 */
+    const live = (id, eid, msg) => $('#' + id).addEventListener('input', () => { const m = msg($('#' + id).value); $('#' + eid).textContent = m; $('#' + id).setAttribute('aria-invalid', !!m); $('#' + id).style.borderColor = m ? 'var(--mult)' : ''; });
+    live('upTries', 'eTries', cmTriesErr);
+    live('upTitle', 'eTitle', v => v.trim() ? '' : '제목을 입력하십시오.');
+    $('#upOwn').addEventListener('change', e => { if (e.target.checked) $('#eOwn').textContent = ''; });
     $('#upF').addEventListener('submit', e => { e.preventDefault(); keep(); const er = (id, m) => { $('#' + id).textContent = m; return !m; };
-      const ok = [er('eTitle', U.title ? '' : '제목을 입력하십시오.'), er('eStar', U.star ? '' : '별점을 선택하십시오.'), er('eSat', U.sat ? '' : '항목을 하나 선택하십시오.'), er('eHow', U.how ? '' : '항목을 하나 선택하십시오.'), er('eOwn', U.own ? '' : '확인 항목에 체크하십시오.')].every(Boolean);
+      const ok = [er('eTitle', U.title ? '' : '제목을 입력하십시오.'), er('eStar', U.star ? '' : '별점을 선택하십시오.'), er('eSat', U.sat ? '' : '항목을 하나 선택하십시오.'), er('eHow', U.how ? '' : '항목을 하나 선택하십시오.'), er('eTries', cmTriesErr(U.tries)), er('eOwn', U.own ? '' : '확인 항목에 체크하십시오.')].every(Boolean);
       if (!ok) { const first = [...document.querySelectorAll('#upF .err')].find(x => x.textContent); if (first) first.previousElementSibling?.scrollIntoView({ block: 'center' }); return; }
-      const w = { id: 'u' + Date.now(), t: U.t, cat: U.cat, who: '나', when: '방금', ago: -1, title: U.title, star: U.star, sat: U.sat, how: U.how, tries: Math.max(1, +U.tries || 1), prompt: U.prompt, note: U.note, helpful: 0, same: 0, diff: 0, comments: [], mine: true, img: U.img };
+      const tries = parseInt(U.tries, 10);
+      if (W) { /* 수정: 서버에 올린 결과물은 HOOK.edit(DB 연동)이 있을 때만 저장한다 */
+        const ch = { t: U.t, cat: U.cat, title: U.title, star: U.star, sat: U.sat, how: U.how, tries, prompt: U.prompt, note: U.note, img: U.img, file: U.file };
+        if (W.cloud) { if (!HOOK.edit) { toast('서버에 올린 결과물 수정은 아직 연결되지 않았습니다.'); return; } HOOK.edit(W, ch); return; }
+        delete ch.file; Object.assign(W, ch, { edited: true }); toast('결과물이 수정되었습니다.');
+        if (S.step === 'tool') renderTool(); else renderDex(); openWork(W.id); return; }
+      const w = { id: 'u' + Date.now(), t: U.t, cat: U.cat, who: '나', when: '방금', ago: -1, title: U.title, star: U.star, sat: U.sat, how: U.how, tries, prompt: U.prompt, note: U.note, helpful: 0, same: 0, diff: 0, comments: [], mine: true, img: U.img };
       if (HOOK.upload) { HOOK.upload(w, U); return; }
       COMM.works.unshift(w); S.tok += TOKR.upload; $('#md').close(); toast(`결과물이 등록되었습니다. 토큰 ${TOKR.upload}개가 지급되었습니다.`);
       if (S.step === 'tool') { S.toolId = w.t; DX.cat = 'all'; renderTool(); } else renderDex(); bump($('#mTok'), 'bump'); });
@@ -2405,11 +2572,17 @@ function openUpload(forTool) {
   const keep = () => { const f = id => document.getElementById(id); if (!f('upTitle')) return; U.title = f('upTitle').value.trim(); U.prompt = f('upPrompt').value.trim(); U.note = f('upNote').value.trim(); U.tries = f('upTries').value; U.own = f('upOwn').checked; };
   draw(); const md = $('#md'); delete md.dataset.work; if (!md.open) md.showModal();
 }
+/* 재생성 횟수: 0~99 정수만 받는다 */
+function cmTriesErr(v) { v = String(v ?? '').trim(); return v === '' ? '재생성 횟수를 입력하십시오.' : !/^\d{1,2}$/.test(v) ? '0~99 사이의 숫자만 입력하십시오. (음수·문자 불가)' : ''; }
+/* 프롬프트가 비어 있으면 열람할 것이 없다. 서버 결과물은 잠긴 동안 내용을 모르므로 hasPrompt 값을 따른다 */
+function cmNoPrompt(w) { return w.cloud ? w.hasPrompt === false || (w.detailLoaded && !w.prompt) : !w.prompt; }
 $('#md').addEventListener('click', e => {
   const md = $('#md'); if (e.target === md) { md.close(); return; }
   const b = e.target.closest('[data-act]'); if (!b) return; const w = COMM.works.find(x => x.id === md.dataset.work), act = b.dataset.act;
   if (act === 'close') return md.close();
   if (!w) return; const v = S.voted[w.id];
+  if (act === 'edit') { if (w.mine) openUpload(null, w.id); return; }
+  if (act === 'unlock' && cmNoPrompt(w)) { toast('작성자가 프롬프트를 남기지 않아 열람할 내용이 없습니다.'); return; }
   if (act === 'unlock') { if (HOOK.unlock && HOOK.unlock(w) !== false) return; if (S.tok < TOKR.unlock) { toast('토큰이 부족합니다. 결과물 등록 또는 평가 작성 시 토큰이 지급됩니다.'); return; } S.tok -= TOKR.unlock; S.unlocked[w.id] = true; hud(); openWork(w.id); toast(`프롬프트가 공개되었습니다. 남은 토큰 ${S.tok}개.`); return; }
   if (act === 'helpful') { v.h = !v.h; if (HOOK.vote && HOOK.vote(w, v) === false) return; return openWork(w.id); }
   if (act === 'same' || act === 'diff') { v.s = v.s === act ? null : act; if (HOOK.vote && HOOK.vote(w, v) === false) return; return openWork(w.id); }
@@ -2423,6 +2596,7 @@ $('#md').addEventListener('submit', e => {
 $('#md').addEventListener('close', () => { if (S.step === 'tool') renderTool(); else if (S.step === 'dex') renderDex(); });
 
 /* ---------- 내 정보: 이미 쓰고 있는 도구는 견적과 따로, 사용자 정보로 받아 둔다(이 브라우저에 저장) ---------- */
+/* 🔒 LOCK:profile-data */
 const CAT2A = { obj: 'char', scene: 'bg', ui: 'ui', illus: 'illus', sfx: 'sfx', bgm: 'bgm', text: 'text' };
 const PF = (() => { try { const v = JSON.parse(localStorage.getItem('map.profile') || 'null'); if (v && Array.isArray(v.own)) return Object.assign({ name: '', own: [], custom: [], set: true }, v); } catch (e) {} return { name: '', own: [], custom: [], set: false }; })();
 function savePF() { PF.set = true; try { localStorage.setItem('map.profile', JSON.stringify(PF)); } catch (e) {} profBtn(); if (HOOK.savePF) HOOK.savePF(); }
@@ -2431,6 +2605,7 @@ function ownedList() {
   return a.concat(PF.custom.map(c => ({ id: c.id, n: c.name, p0: 0, cov: c.cov, custom: true })));
 }
 const priceOf = t => { const m = String(t.price).match(/([\d,]+)원/); return m ? +m[1].replace(/,/g, '') : 0; };
+/* 🔒 END:profile-data */
 function profBtn() { const b = $('#profb'); if (!b) return; const n = ownedList().length; b.querySelector('.t').textContent = n ? `보유 도구 ${n}개` : '내 정보'; b.classList.toggle('has', n > 0); }
 let PFD = null;
 function openProfile(then) {
@@ -2464,6 +2639,7 @@ document.addEventListener('click', e => {
 $('#md').addEventListener('close', () => { PFD = null; });
 function profRefresh() { hud(); if (S.step === 'q') renderFx(); else if (S.step === 'assets') renderAssets(); else if (S.step === 'score') renderScore(); else if (S.step === 'receipt') renderReceipt(); }
 
+/* 🔒 LOCK:router */
 /* ---------- 이동 ---------- */
 function go(step) { hidePeek(); S.step = step; document.body.classList.toggle('home', step === 'home'); if (step !== 'home') { cancelAnimationFrame(BG.raf); bgStill(); } if (FLOW.includes(step)) S.lastFlow = step; if (['score', 'offers', 'receipt'].includes(step)) S.lastQ = step; window.scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' });
   if (step === 'home') renderHome(); else if (step === 'dex') renderDex(); else if (step === 'tool') renderTool();
@@ -2485,19 +2661,17 @@ document.addEventListener('click', e => {
   if (t.dataset.act === 'upload') { openUpload(t.dataset.for || (S.step === 'tool' ? S.toolId : null)); return; }
   if (t.dataset.opt) return pickOpt(t.dataset.opt, t);
   if (t.dataset.qs) { S.qi = +t.dataset.qs; renderQ(); window.scrollTo({ top: 0 }); return; }
-  if (t.dataset.cq) { chatSend(t.dataset.cq); return; }
   if (t.hasAttribute('data-prof')) { openProfile(); return; }
   if (t.hasAttribute('data-newg')) { openNewGenre(); return; }
   if (t.dataset.del) { delGenre(t.dataset.del); return; }
-  if (t.id === 'aibtn') { aiOpen(!$('#aid').classList.contains('open')); return; }
-  if (t.hasAttribute('data-aiclose')) { aiOpen(false); return; }
-  if (t.hasAttribute('data-aiopen')) { aiOpen(true); return; }
   if (t.dataset.inc || t.dataset.dec) { const id = t.dataset.inc || t.dataset.dec, x = AS.find(z => z.id === id); S.cnt[id] = Math.max(0, S.cnt[id] + (t.dataset.inc ? x.step : -x.step)); if (!S.cnt[id]) S.focus = S.focus.filter(z => z !== id); slotUpdate(id); const nb = document.querySelector(`[data-${t.dataset.inc ? 'inc' : 'dec'}="${id}"]`); if (nb) nb.focus(); return; }
-  if (t.dataset.sinc || t.dataset.sdec) { const k = t.dataset.sinc || t.dataset.sdec; S.sub[k] = Math.max(0, S.sub[k] + (t.dataset.sinc ? 1 : -1)); S.cnt.char = SUB.reduce((s, [z]) => s + S.sub[z], 0); if (!S.cnt.char) S.focus = S.focus.filter(z => z !== 'char'); slotUpdate('char'); const nb = document.querySelector(`[data-${t.dataset.sinc ? 'sinc' : 'sdec'}="${k}"]`); if (nb) nb.focus(); return; }
+  if (t.dataset.canim) { const c = S.chars.find(x => x.id === t.dataset.canim); if (!c) return; c.anim = t.dataset.v; slotUpdate('char'); const nb = document.querySelector(`[data-canim="${c.id}"][data-v="${c.anim}"]`); if (nb) nb.focus(); return; }
+  if (t.dataset.cdel) { const k = S.chars.findIndex(x => x.id === t.dataset.cdel); if (k < 0) return; const nm = S.chars[k].name; S.chars.splice(k, 1); syncChars(); slotUpdate('char'); toast(`'${nm}' 캐릭터를 지웠습니다.`); return; }
+  if (t.dataset.caanim) { S.caAnim = t.dataset.caanim; document.querySelectorAll('[data-caanim]').forEach(b => b.setAttribute('aria-pressed', b.dataset.caanim === S.caAnim)); return; }
   if (t.hasAttribute('data-txt')) { S.cnt.text = S.cnt.text ? 0 : 1; if (!S.cnt.text) S.focus = S.focus.filter(z => z !== 'text'); slotUpdate('text'); const nb = document.querySelector('[data-slot="text"] [data-txt]'); if (nb) nb.focus(); return; }
   if (t.dataset.foc) { const id = t.dataset.foc, i = S.focus.indexOf(id); i < 0 ? S.focus.push(id) : S.focus.splice(i, 1); slotUpdate(id); const nb = document.querySelector(`[data-foc="${id}"]`); if (nb) nb.focus(); return; }
   const g = t.dataset.go; if (!g) return;
-  if (g.startsWith('stage-')) { const i = +g.slice(6); if (i === 0) go('q'); else { ensureCounts(); go(i === 1 ? 'assets' : S.lastQ || 'score'); } return; }
+  if (g.startsWith('stage-')) { const i = +g.slice(6); if (i < QS.length) { S.qi = i; go('q'); } else { ensureCounts(); go(i === QS.length ? 'assets' : S.lastQ || 'score'); } return; }
   if (g === 'next') { if (S.qi < QS.length - 1) { S.qi++; renderQ(true); window.scrollTo({ top: 0 }); } else go('assets'); }
   else if (g === 'prev') { S.qi--; renderQ(true); }
   else if (g === 'back-q') { S.qi = QS.length - 1; go('q'); }
@@ -2511,7 +2685,317 @@ document.addEventListener('click', e => {
   else go(g);
 });
 
+/* 🔒 END:router */
+/* 🔒 LOCK:modules-slot */
 /*__MODULES__*/
+/* 🔒 END:modules-slot */
+/* ✏️ ZONE:tutorial */
+/* ============================== 튜토리얼: 안내원 슬라임 ==============================
+   - 처음 화면 메뉴의 '튜토리얼'(data-go="tutorial")로 시작한다. 처음 온 사람에게는 처음 화면에서 먼저 물어본다(map.tut.seen).
+   - 실제 화면 위에 덮개를 씌우고 짚는 곳만 밝게 남긴 뒤, 아래(또는 위) 대화창에서 슬라임이 설명한다.
+   - '직접 해 보기' 단계(act)는 덮개가 클릭을 막지 않는다. 조건이 채워지면 다음 대사로 넘어간다.
+   - 연습 견적은 시작할 때 지금 견적 상태를 보관했다가, 끝내거나 그만두면 그대로 되돌린다.
+   - 대사는 아래 TSTEPS 만 고치면 된다. 화면 키: home, q0(예산) q1(장르) q2(그림체) q3(시점), assets, score, receipt */
+const _tutHome = HOOK.homeItems;
+HOOK.homeItems = () => [['tutorial', '튜토리얼', '처음이라면 안내원 슬라임이 사용법을 차근차근 알려 드립니다'], ...(_tutHome ? _tutHome() : [])];
+const TUT = { on: false, ask: false, asked: false, scr: null, i: 0, drawn: '', saved: null, target: null, review: false, last: null, tw: 0, raf: 0 };
+const TEL = $('#tut'), TBOX = TEL.querySelector('.tut-box'), TRING = TEL.querySelector('.tut-ring');
+const tutSeen = () => { try { return localStorage.getItem('map.tut.seen') === '1'; } catch (e) { return true; } };
+const tutMark = () => { try { localStorage.setItem('map.tut.seen', '1'); } catch (e) {} };
+const tq = s => document.querySelector(s);
+const canHover = matchMedia('(hover:hover)').matches;
+
+/* 슬라임 얼굴(16칸 도트). 말할 때는 입을 벌린 그림과 번갈아 보인다 */
+const tutSlime = open => pxIcon(P => {
+  const g = '#5fd38d';
+  P.ell(8, 10.5, 6.6, 4.6, g); P.ell(8, 7.2, 4.2, 3.6, g);
+  star4(P, 8, 1, K.gold);
+  P.px(5, 6, '#ffffff', 1); P.px(6, 5, '#ffffff', 1);
+  P.rect(5, 8, 1, 2, K.ink, 1); P.rect(10, 8, 1, 2, K.ink, 1);
+  P.px(4, 10, K.pink, 1); P.px(11, 10, K.pink, 1);
+  if (open) P.rect(7, 11, 2, 2, '#7a2b3e', 1); else P.rect(7, 11, 2, 1, K.ink, 1);
+});
+const TFACE = [tutSlime(false), tutSlime(true)];
+function tutFace(open) { const c = $('#tutFace'), g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 16, 16); g.drawImage(TFACE[open ? 1 : 0], 0, 0); }
+tutFace(false);
+
+/* ---------- 대사와 짚을 곳 ----------
+   el: 밝게 남길 요소(선택자 또는 함수). 없으면 화면 전체를 덮고 말만 한다.
+   act: 직접 해 보는 단계. 처음 완료하면 다음 대사로 넘어간다. go: 다음 화면으로 이동하는 실제 버튼. clear: 화면을 어둡게 하지 않는다.
+   opt: 요소가 없으면 이 대사를 건너뛴다. */
+const TSTEPS = {
+  home: [
+    { say: '안녕! 나는 MAP 안내원 슬라임이야. 게임 정보랑 필요한 에셋만 고르면, 어떤 AI 도구를 쓰면 되는지랑 한 달 비용을 견적서로 뽑아 줄게.' },
+    { el: '.pmenu', say: "여기가 메뉴야. '새 견적 작성'으로 견적을 만들고, '커뮤니티'에서는 도구 후기와 결과물을, '내 견적서 확인'에서는 저장한 견적을 다시 볼 수 있어." },
+    { el: '#profb', say: "이미 사용 중인 도구가 있으면 ‘내 정보’에 등록해 둬. 이후 견적에서 그 도구의 추가 비용은 0원으로 계산해 줄게." },
+    { say: '처음이라면 여기서 연습용 견적을 같이 만들어 보자! 이미 작성 중인 견적이 있다면, 연습이 끝난 뒤 처음 화면의 ‘이어서 진행’에서 다시 열 수 있어.', btn: '연습 시작 ▶', run: () => tutPractice() }
+  ],
+  q0: [
+    { el: '#map', say: '위에 있는 건 진행 지도야. 예산 → 장르 → 그림체 → 시점 → 에셋 → 견적 순서로 가. 지나온 단계는 눌러서 다시 갈 수 있어.' },
+    { el: '#qwork', say: '첫 단계는 한 달 예산이야. 카드 하나를 눌러 봐!', act: () => S.ans.budget.length > 0 },
+    { el: '#fx', say: "'게임 정보' 판을 봐. 방금 고른 걸 견적에서 어떻게 계산하는지 바로 알려 줘." },
+    { el: '#fx', say: '예산을 0원으로 고르면 무료 도구와 직접 제작으로 견적을 구성해. 아직 예산을 정하지 않았다면 월 5만 원을 기준으로 계산해.' },
+    { el: '#nav [data-go="next"]',say: "예산을 확인했으면 ‘다음: 장르’를 눌러 봐.", act: () => S.step !== 'q' || S.qi >= 1, go: '#nav [data-go="next"]', btn: '다음: 장르 ▶' }
+  ],
+  q1: [
+    { el: '#qwork', clear: true, say: '장르는 여러 개 선택할 수 있어. 예를 들어 액션과 로그라이크를 같이 골라 봐. 여러 장르를 고르면 항목마다 권장 에셋 수가 가장 많은 쪽을 적용해.', act: () => S.ans.genre.length >= 2 },
+    { el: '[data-newg]', clear: true, say: '목록에 없는 장르는 ‘장르 직접 등록’을 눌러 이름과 에셋 수량의 기준이 될 장르를 정해 봐. 위 장르 카드를 더 고르거나 해제해도 돼. 다 골랐으면 ‘다음: 그림체’를 눌러.', act: () => S.step !== 'q' || S.qi >= 2, go: '#nav [data-go="next"]', btn: '다음: 그림체 ▶' }
+  ],
+  q2: [
+    { el: '#qwork', say: canHover ? '그림체 카드에 마우스를 올리면 움직이는 미리보기가 떠. 마음에 드는 그림체를 골라 봐.' : '카드 왼쪽 위 ▶ 버튼을 누르면 미리보기가 떠. 마음에 드는 그림체를 골라 봐.', act: () => S.ans.style.length > 0 },
+    { el: '#nav [data-go="next"]',say: '그림체를 확인했으면 시점을 고르러 가자!', act: () => S.step !== 'q' || S.qi >= 3, go: '#nav [data-go="next"]', btn: '다음: 시점 ▶' }
+  ],
+  q3: [
+    { el: '#qwork', say: '시점에 따라 캐릭터를 몇 방향으로 그려야 하는지가 달라져. 탑다운이나 쿼터뷰는 4방향이라 그림이 많아져.', act: () => S.ans.view.length > 0 },
+    { el: '#nav [data-go="next"]',say: '시점을 확인했으면 필요한 에셋 수량을 살펴보자!', act: () => S.step !== 'q', go: '#nav [data-go="next"]', btn: '다음: 에셋 구성 ▶' }
+  ],
+  assets: [
+    { el: '.aboard .atile', say: '고른 장르에 맞춰 에셋 권장 수량을 미리 넣어 뒀어. −, + 버튼으로 우리 게임에 맞게 바꾸면 돼.' },
+    { el: '[data-slot="char"]', say: '캐릭터마다 이름을 적고 필요한 동작의 양에 맞는 옵션을 골라 봐.' },
+    { el: '.focushelp', opt: true, say: "'공들이기'는 퀄리티가 중요한 에셋에 켜는 거야. 켜면 그 에셋에 유료 AI 도구를 먼저 배정해 줘." },
+    { el: '.bagbox', say: "가방에 에셋이 몇 개 담겼는지 여기서 보여 줘. 준비됐으면 '견적 산정'을 눌러!", act: () => S.step !== 'assets', go: '.bagbox [data-go="score"]', btn: '견적 산정 ▶' }
+  ],
+  score: [
+    { el: '#sb', say: '정산판에서는 선택한 에셋 수와 시점·애니메이션 때문에 추가로 만들어야 할 작업량을 한눈에 볼 수 있어.' },
+    { el: '#tot', say: '총 제작 수량은 기본 에셋 수에 캐릭터를 여러 방향과 동작으로 만들 때 필요한 추가 작업량을 더한 값이야.' },
+    { el: '#after .btn', say: '이제 견적서를 열어서 에셋별 담당 도구와 월 비용을 확인해 보자.', act: () => S.step !== 'score', go: '#after .btn', btn: '견적서 확인 ▶' }
+  ],
+  receipt: [
+    { el: '.rcp', say: '짜잔, 견적서야! 에셋마다 맡을 도구와 한 달 비용 합계가 정리돼 있어.' },
+    { el: '.ralts', opt: true, clear: true, say: '‘다른 선택지’에서 에셋 항목을 펼치고 도구 이름을 눌러 봐. 커뮤니티의 도구 페이지에서 다른 사람이 만든 결과물과 후기를 살펴볼 수 있어. 비교해 본 뒤 ‘이걸로’를 누르면 그 에셋의 담당 도구를 바꿀 수 있어.' },
+    { el: '.rtips', opt: true, say: "'조정 안내'에는 비용을 줄이거나 품질을 올릴 때 참고할 점이 나와." },
+    { el: '.rside .acts', say: "'견적 저장'을 누르면 '내 견적서 확인'에 모아 둘 수 있어. 지금은 연습이라 저장하지 않을게." },
+    { say: '튜토리얼 끝! 이제 진짜 우리 게임 견적을 만들어 볼까?', fin: true }
+  ]
+};
+const TORDER = ['home', 'q0', 'q1', 'q2', 'q3', 'assets', 'score', 'receipt'];
+const TTOTAL = TORDER.reduce((s, k) => s + TSTEPS[k].length, 0);
+
+/* ---------- 엔진 ---------- */
+function tutShown(el) { if (!el) return null; const r = el.getBoundingClientRect(); return r.width || r.height ? el : null; }
+function tutEl(st) { return tutShown(typeof st.el === 'function' ? st.el() : st.el ? tq(st.el) : null); }
+const tutKey = () => S.step === 'q' ? 'q' + S.qi : S.step;
+function tutSchedule() { if (!TUT.raf) TUT.raf = requestAnimationFrame(tutRefresh); }
+function tutRefresh() {
+  TUT.raf = 0;
+  if (!TUT.on) { tutAskCheck(); return; }
+  const k = tutKey(), list = TSTEPS[k];
+  const target = TUT.target;
+  if (!list || (TUT.saved && k === 'home' && k !== TUT.scr && target?.key !== k)) { tutWander(); return; }
+  if (target?.key === k) {
+    TUT.i = target.index; TUT.scr = k; TUT.target = null;
+    TUT.review = !!list[target.index].act?.();
+  } else if (k !== TUT.scr) {
+    TUT.i = 0; TUT.scr = k; TUT.review = false;
+  }
+  if (TUT.review && !list[TUT.i].act?.()) TUT.review = false;
+  while (TUT.i < list.length - 1) {
+    const st = list[TUT.i];
+    if ((!TUT.review && st.act && st.act()) || (st.opt && !tutEl(st))) TUT.i++;
+    else break;
+  }
+  if (k !== 'home') TUT.last = { key: k, index: TUT.i };
+  if (k === 'score' && TUT.i >= 1 && !tq('#after .btn')) tq('#skip').click();
+  tutDraw();
+}
+function tutDraw() {
+  const list = TSTEPS[TUT.scr], st = list[TUT.i], el = tutEl(st);
+  const say = st.say, ready = !!(st.act && st.act());
+  const key = TUT.scr + ':' + TUT.i + ':' + ready;
+  if (key !== TUT.drawn) {
+    TUT.drawn = key;
+    const n = TORDER.slice(0, TORDER.indexOf(TUT.scr)).reduce((s, k) => s + TSTEPS[k].length, 0) + TUT.i + 1;
+    $('#tutStep').textContent = `${n} / ${TTOTAL}`;
+    tutType(say); tutButtons(st, ready); if (el) tutScroll(el);
+  }
+  tutPlace(el, !!st.act || !!st.clear, !!st.clear);
+}
+function tutButtons(st, ready) {
+  const previous = TUT.scr === 'home' && TUT.i === 0 ? '' : '<button type="button" class="tut-b" data-tut="prev">이전</button>';
+  let next;
+  if (st.fin) next = '<button type="button" class="tut-b" data-tut="fin" data-go="home">처음 화면으로</button><button type="button" class="tut-b main" data-tut="fin" data-go="new">진짜 견적 만들기 ▶</button>';
+  else if (st.go) next = `<button type="button" class="tut-b main" data-tut="go">${st.btn}</button>`;
+  else if (st.act && !ready) next = '<span class="hint">직접 선택하면 다음 안내가 열려요</span><button type="button" class="tut-b" data-tut="next">이 선택 연습 건너뛰기</button>';
+  else next = `<button type="button" class="tut-b main" data-tut="${st.run ? 'run' : 'next'}">${st.btn || '다음 ▶'}</button>`;
+  $('#tutActs').innerHTML = previous + '<span class="sp"></span>' + next;
+  const m = TEL.querySelector('.tut-b.main') || TEL.querySelector('[data-tut="next"]');
+  if (m && (!st.act || !document.activeElement || document.activeElement === document.body || TEL.contains(document.activeElement))) m.focus({ preventScroll: true });
+}
+/* 글자가 한 자씩 나오고, 말하는 동안 입이 움직인다. 대사를 누르면 바로 전부 보인다 */
+function tutType(text) {
+  clearInterval(TUT.tw); const out = $('#tutType'); $('#tutSr').textContent = text;
+  if (RM) { out.textContent = text; tutFace(false); return; }
+  let k = 0; out.innerHTML = '<span class="car"></span>';
+  TUT.tw = setInterval(() => {
+    k = Math.min(text.length, k + 1); out.innerHTML = esc(text.slice(0, k)) + '<span class="car"></span>'; tutFace(k < text.length && (k >> 1) % 2);
+    if (k >= text.length) { clearInterval(TUT.tw); TUT.tw = 0; out.textContent = text; tutFace(false); }
+  }, 28);
+}
+function tutTypeNow() { if (!TUT.tw) return; clearInterval(TUT.tw); TUT.tw = 0; $('#tutType').textContent = $('#tutSr').textContent; tutFace(false); }
+const tutHudB = () => { const h = tq('.hud'); return h ? Math.max(0, h.getBoundingClientRect().bottom) : 0; };
+function tutScroll(el) {
+  if (el.closest('.hud,#nav,#skip,.nav')) return;
+  const r = el.getBoundingClientRect(), H = innerHeight;
+  const hb = tutHudB() + 12;
+  if (r.top >= hb && r.bottom <= H - 200) return;
+  const y = r.height > H * .55 ? r.top - hb : r.top + r.height / 2 - H * .4;
+  window.scrollBy({ top: y, behavior: RM ? 'auto' : 'smooth' });
+}
+/* 짚는 곳 둘레만 비우고 네 장의 덮개로 나머지를 덮는다 */
+function tutPlace(el, act, clear = false) {
+  const W = innerWidth, H = innerHeight, D = {};
+  TEL.querySelectorAll('[data-dim]').forEach(d => { D[d.dataset.dim] = d.style; });
+  const put = (s, l, t, w, h) => { s.left = l + 'px'; s.top = t + 'px'; s.width = Math.max(0, w) + 'px'; s.height = Math.max(0, h) + 'px'; };
+  TEL.classList.toggle('act', act); TEL.classList.toggle('clear', clear); TEL.classList.toggle('noring', !el);
+  let top = false;
+  if (!el) { put(D.t, 0, 0, W, H); put(D.b, 0, 0, 0, 0); put(D.l, 0, 0, 0, 0); put(D.r, 0, 0, 0, 0); }
+  else {
+    const r = el.getBoundingClientRect(), p = 8, top0 = el.closest('.hud') ? 4 : tutHudB() + 4;
+    const L = Math.max(4, r.left - p), T = Math.max(top0, r.top - p), R = Math.min(W - 4, r.right + p), B = Math.max(T, Math.min(H - 4, r.bottom + p));
+    put(D.t, 0, 0, W, T); put(D.b, 0, B, W, H - B); put(D.l, 0, T, L, B - T); put(D.r, R, T, W - R, B - T);
+    put(TRING.style, L, T, R - L, B - T);
+    /* 대화창은 짚는 곳과 겹치지 않는 쪽에 둔다. 양쪽 다 모자라면(큰 판) 아래에 두어 판의 제목 쪽이 보이게 한다 */
+    const bh = TBOX.offsetHeight + 30, wantTop = (T + B) / 2 > H / 2;
+    top = wantTop && T >= bh ? true : H - B >= bh ? false : T >= bh;
+  }
+  TBOX.classList.toggle('top', top);
+}
+function tutShow(cls) { TEL.hidden = false; TEL.classList.toggle('ask', cls === 'ask'); document.body.classList.add('tut-on'); }
+function tutHide() {
+  clearInterval(TUT.tw); TUT.tw = 0; TEL.hidden = true; document.body.classList.remove('tut-on');
+  Object.assign(TUT, { on: false, ask: false, scr: null, drawn: '', target: null, review: false, last: null });
+}
+function tutStart() { tutMark(); Object.assign(TUT, { on: true, ask: false, scr: null, drawn: '', target: null, review: false, last: null }); tutShow(); tutRefresh(); }
+/* 연습 견적: 지금 상태를 보관하고 빈 견적으로 시작한다 */
+function tutPractice() {
+  if (!TUT.saved) {
+    const genres = QG('genre').opts.filter(([id]) => /^c-/.test(id)).map(option => {
+      const id = option[0];
+      return { option, counts: GEN[id], basis: GBASIS[id] };
+    });
+    TUT.saved = { had: !!S.lastFlow, snap: flowSnap(), qi: S.qi, lastFlow: S.lastFlow, lastQ: S.lastQ, seed: S.castSeed, altOpen: S.altOpen, genres };
+    resetFlow();
+  }
+  S.qi = 0; go('q'); tutRefresh();
+}
+function tutRestore() {
+  const s = TUT.saved; TUT.saved = null; if (!s) return;
+  const genre = QG('genre');
+  genre.opts.filter(([id]) => /^c-/.test(id)).forEach(([id]) => { delete GEN[id]; delete GBASIS[id]; });
+  genre.opts = genre.opts.filter(([id]) => !/^c-/.test(id));
+  s.genres.forEach(({ option, counts, basis }) => { genre.opts.push(option); GEN[option[0]] = counts; GBASIS[option[0]] = basis; });
+  S.altOpen = s.altOpen;
+  if (s.had) { flowLoad(s.snap); S.qi = s.qi; S.lastFlow = s.lastFlow; S.lastQ = s.lastQ; } else resetFlow();
+  S.castSeed = s.seed;
+}
+function tutQuit() {
+  const inFlow = FLOW.includes(S.step) || S.step === 'home';
+  tutRestore(); tutHide(); if (inFlow) go('home');
+  toast('튜토리얼은 처음 화면 메뉴에서 언제든 다시 볼 수 있습니다.');
+}
+/* 튜토리얼 화면이 아닌 곳(커뮤니티 등)으로 나가면 돌아갈지 묻는다 */
+function tutWander() {
+  TUT.scr = null;
+  if (TUT.drawn !== 'wander') {
+    TUT.drawn = 'wander'; $('#tutStep').textContent = '';
+    tutType(S.step === 'tool' || S.step === 'dex' ? '커뮤니티에서 결과물과 후기를 살펴본 뒤 ‘돌아가기’를 누르면 연습 견적서로 돌아가.' : '연습하던 화면으로 돌아가서 튜토리얼을 이어 갈 수 있어.');
+    $('#tutActs').innerHTML = '<span class="sp"></span><button type="button" class="tut-b" data-tut="quit">튜토리얼 끝내기</button><button type="button" class="tut-b main" data-tut="back">돌아가기 ▶</button>';
+  }
+  tutPlace(null, true, true);
+}
+function tutOpenCard(key, index) {
+  TUT.target = { key, index };
+  if (key !== tutKey()) {
+    if (/^q\d$/.test(key)) { S.qi = +key.slice(1); go('q'); }
+    else go(key);
+  }
+  tutRefresh();
+}
+function tutPrev() {
+  const key = TUT.scr, list = TSTEPS[key];
+  let index = TUT.i - 1;
+  while (index >= 0 && list[index].opt && !tutEl(list[index])) index--;
+  if (index >= 0) { tutOpenCard(key, index); return; }
+  const previous = TORDER[TORDER.indexOf(key) - 1];
+  if (previous) tutOpenCard(previous, TSTEPS[previous].length - 1);
+}
+function tutBack() {
+  const last = TUT.last || { key: 'home', index: 0 };
+  tutOpenCard(last.key, last.index);
+}
+/* 처음 온 사람에게 처음 화면에서 한 번 물어본다 */
+function tutAskCheck() {
+  if (TUT.ask && S.step !== 'home') { tutHide(); return; }
+  if (TUT.ask || TUT.asked || S.step !== 'home' || tutSeen() || $('#md').open) return;
+  TUT.asked = true;
+  setTimeout(() => {
+    if (TUT.on || S.step !== 'home' || $('#md').open) return;
+    TUT.ask = true; tutShow('ask'); $('#tutStep').textContent = '';
+    tutType('처음 왔구나! 나는 안내원 슬라임이야. 사용법을 알려 줄까? 1분이면 돼.');
+    $('#tutActs').innerHTML = '<span class="sp"></span><button type="button" class="tut-b" data-tut="no">괜찮아, 혼자 볼게</button><button type="button" class="tut-b main" data-tut="yes">알려 줘 ▶</button>';
+    tutPlace(null, true); TBOX.classList.remove('top');
+  }, 700);
+}
+
+/* ---------- 버튼·키보드·화면 변화 ---------- */
+TEL.addEventListener('click', e => {
+  if (e.target.closest('#tutSay')) { tutTypeNow(); return; }
+  const b = e.target.closest('[data-tut]'); if (!b) return;
+  const a = b.dataset.tut, list = TSTEPS[TUT.scr], st = list && list[TUT.i];
+  if (a === 'next' && st) { TUT.review = false; TUT.i = Math.min(list.length - 1, TUT.i + 1); tutRefresh(); }
+  else if (a === 'prev' && st) tutPrev();
+  else if (a === 'run' && st && st.run) st.run();
+  else if (a === 'go' && st?.go) tq(st.go)?.click();
+  else if (a === 'quit') { if (TUT.on) tutQuit(); else { tutMark(); tutHide(); } }
+  else if (a === 'back') tutBack();
+  else if (a === 'yes') tutStart();
+  else if (a === 'no') { tutMark(); tutHide(); toast('튜토리얼은 처음 화면 메뉴에서 언제든 볼 수 있습니다.'); }
+  else if (a === 'fin') { tutRestore(); tutHide(); } /* 이동은 같은 버튼의 data-go 로 잠긴 이동 코드가 한다 */
+});
+addEventListener('keydown', e => {
+  if (TEL.hidden || $('#md').open) return;
+  if (e.key === 'Escape') { e.stopPropagation(); if (TUT.on) tutQuit(); else { tutMark(); tutHide(); } return; }
+  if (S.step !== 'home') return;
+  e.stopPropagation(); /* 처음 화면 메뉴의 방향키·Enter 가 대화창 뒤에서 눌리지 않게 막는다 */
+  if (e.key === 'Enter' && !TEL.contains(document.activeElement)) { e.preventDefault(); const m = TEL.querySelector('.tut-b.main'); if (m) m.click(); }
+}, true);
+const TOBS = new MutationObserver(tutSchedule);
+['#main', '#nav', '#map', '#meters'].forEach(s => { const el = tq(s); if (el) TOBS.observe(el, { childList: true, subtree: true }); });
+TOBS.observe($('#skip'), { attributes: true });
+addEventListener('scroll', () => { if (!TEL.hidden) tutSchedule(); }, { passive: true });
+addEventListener('resize', () => { if (!TEL.hidden) tutSchedule(); });
+document.addEventListener('click', e => {
+  if (TUT.scr === 'q1' && TUT.i === 0 && e.target.closest('#nav [data-go="next"]')) {
+    e.stopImmediatePropagation();
+    TUT.review = false; TUT.i = 1; tutRefresh();
+    return;
+  }
+  if (!TUT.saved || !e.target.closest('[data-go="save"]')) return;
+  e.stopImmediatePropagation();
+  toast('연습 견적은 저장하지 않습니다. 튜토리얼을 끝내고 새 견적을 작성해 보세요.');
+}, true);
+document.addEventListener('click', () => { if (TUT.on) setTimeout(tutSchedule, 0); });
+VIEWS.tutorial = () => { go('home'); tutStart(); };
+/* ✏️ END:tutorial */
+/* ✏️ ZONE:community-js */
+/* 커뮤니티 화면에 새로 더하는 코드 자리. 기존 커뮤니티 화면 코드(renderDex·renderTool·openWork·openUpload·toolCard·workCard)는 위쪽 '도구 도감(커뮤니티)' 부분에 있으며 그 자리에서 고쳐도 된다.
+새 버튼에는 새 data-속성 이름을 쓰고, 처리는 이 자리에 document.addEventListener('click', ...) 를 따로 달아서 한다. */
+/* 커뮤니티 v1 도우미: 평가 수 반영 점수, 가격 반올림, 분류 색 */
+const CM_PRIOR = { mean: 3.8, weight: 3 };
+function cmScore(t) { const n = tRevN(t), s = tStar(t) || 0; return (s * n + CM_PRIOR.mean * CM_PRIOR.weight) / (n + CM_PRIOR.weight) - (n ? 0 : 9); }
+function cmPrice(p) { return String(p || '').replace(/([\d,]+)원/g, (m, d) => { const n = +d.replace(/,/g, ''); return n >= 10000 ? '약 ' + (n / 10000).toFixed(1).replace(/\.0$/, '') + '만 원' : m; }); }
+const CM_COL = { art: '#c9bfff', sound: '#93e3cf', code: '#f6c39a' };
+function cmGrpKey(cats) { return ['art', 'sound', 'code'].find(k => cats.some(c => GRP[k][1].includes(c))) || 'art'; }
+function cmGrpCol(cats) { return CM_COL[cmGrpKey(cats)]; }
+function cmCatCol(cat) { return cmGrpCol([cat]); }
+function cmGrpName(t) { return GRP[cmGrpKey(tcats(t))][0]; }
+/* 결과물 더 보기 */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-cmore]'); if (!b || b.closest('#md')) return;
+  DX.wall = true; renderDex();
+});
+/* ✏️ END:community-js */
+/* 🔒 LOCK:boot */
 profBtn();
 /* 시작: 처음 화면. #quote는 예시 답으로 정산부터, #dex는 도구 도감부터 */
 const RESUME = typeof resumeFlow === 'function' ? resumeFlow() : false;
@@ -2520,6 +3004,7 @@ else if (location.hash === '#quote') { loadExample(); go('score'); }
 else if (location.hash === '#dex') go('dex');
 else go('home');
 })();
+/* 🔒 END:boot */
 </script>
 </body>
 </html>

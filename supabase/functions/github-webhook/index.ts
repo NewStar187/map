@@ -30,9 +30,31 @@ export function classifyPath(p, conf) {
   if (GH_EXT.text.test(p) && GH_KW.text.test(dir)) return 'text';
   return null;
 }
+/* 캐릭터는 파일이 아니라 '종'으로 센다: 캐릭터 폴더 아래 하위 폴더 하나가 1종, 캐릭터 폴더에 바로 놓인 파일은
+   이름에서 동작·방향·프레임 번호를 뗀 앞부분이 같으면 1종(slime_idle_0.png, slime_walk_1.png → slime) */
+const GH_ANIM = /^(\d+|f\d+|frame\d*|idle|walk|walking|run|running|attack\d*|atk|hit|hurt|jump|fall|die|death|dead|dash|cast|skill\d*|spell|shoot|block|fly|flying|move|moving|roll|crouch|climb|swim|float|spin|land|stand|sit|sleep|talk|emote|sheet|spritesheet|sprites?|anim|animation|up|down|left|right|front|back|side|[nsewlr]|ne|nw|se|sw)$/i;
+function charStem(file) {
+  const t = file.toLowerCase().replace(/\.[^.]+$/, '').split(/[_\-. ]+/).filter(Boolean);
+  while (t.length > 1 && GH_ANIM.test(t[t.length - 1])) t.pop();
+  return t.join('_') || file.toLowerCase();
+}
+export function charUnit(p, conf) {
+  const low = p.toLowerCase();
+  if (conf && Array.isArray(conf.char)) for (const pre of conf.char) {
+    const pf = String(pre).toLowerCase().replace(/^\/+/, '').replace(/\/?$/, '/');
+    if (low.startsWith(pf)) { const segs = p.slice(pf.length).split('/').filter(Boolean); return pf + (segs.length > 1 ? segs[0].toLowerCase() : charStem(segs[0] || '')); }
+  }
+  const segs = p.split('/');
+  for (let i = segs.length - 2; i >= 0; i--) if (GH_KW.char.test('/' + segs[i] + '/')) {
+    const base = segs.slice(0, i + 1).join('/').toLowerCase() + '/';
+    return base + (i + 1 < segs.length - 1 ? segs[i + 1].toLowerCase() : charStem(segs[segs.length - 1]));
+  }
+  return segs.slice(0, -1).join('/').toLowerCase() + '/' + charStem(segs[segs.length - 1]);
+}
 export function countFiles(paths, conf) {
-  const out = { unsorted: 0, total: 0 }; ASSETS.forEach((a) => { out[a] = 0; });
-  paths.forEach((p) => { const k = classifyPath(p, conf); if (!k) return; out[k] = (out[k] || 0) + 1; out.total++; });
+  const out = { unsorted: 0, total: 0 }, kinds = new Set(); ASSETS.forEach((a) => { out[a] = 0; });
+  paths.forEach((p) => { const k = classifyPath(p, conf); if (!k) return; out[k] = (out[k] || 0) + 1; out.total++; if (k === 'char') kinds.add(charUnit(p, conf)); });
+  out.char_kinds = kinds.size;
   return out;
 }
 

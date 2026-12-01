@@ -1,12 +1,17 @@
+/* 🔒 이 파일 전체가 잠금 대상이다(서버·저장 연결 코드). 담당자(허준성)만 고치며, 고친 뒤에는 npm run lock:update 로 지문(locks.json)을 갱신한다. */
 /* 연결 코드가 쓰는 화면 요소의 모양(로그인, 내 견적, GitHub 저장소, 도구 소식). 팀 화면의 색과 크기를 그대로 따른다 */
 document.head.insertAdjacentHTML('beforeend', `<style>
-input[type="email"],input[type="password"]{width:100%;padding:10px 12px;border-radius:12px;border:2px solid var(--rim2);background:#0f0d18;color:var(--text);font-family:inherit;font-size:15px}
+input[type="email"]{width:100%;padding:10px 12px;border-radius:12px;border:2px solid var(--rim2);background:#0f0d18;color:var(--text);font-family:inherit;font-size:15px}
 .acct{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:12px;background:var(--table2);border:2px solid var(--rim);font-size:14.5px;color:var(--muted)}
 .acct b{color:var(--text)}
 .lg-google{display:inline-flex;align-items:center;justify-content:center;gap:10px;width:100%}
 .lg-google .g{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#fff;color:#1c1728;font-weight:800;font-size:15px}
-.lg-or{display:flex;align-items:center;gap:10px;margin:14px 0 4px;color:var(--dim);font-size:13px}
-.lg-or::before,.lg-or::after{content:'';flex:1;height:1px;background:var(--rim2)}
+.lg-note{margin-top:4px;font-size:13.5px}
+.acctb{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:999px;border:2px solid var(--rim2);background:var(--table2);color:var(--text);font-size:14.5px;font-weight:600}
+.acctb:hover{border-color:var(--accent)}.acctb:disabled{opacity:.6;cursor:wait}
+.acctb .g{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#fff;color:#1c1728;font-weight:800;font-size:12px}
+.acctb.in .i{font-size:15px;color:var(--muted)}
+@media (max-width:620px){.acctb{padding:0 12px;font-size:14px}.acctb.in .i{display:none}}
 .glist{display:grid;gap:16px;margin-top:8px}
 .gcard{display:grid;gap:12px;padding:18px 20px;border-radius:16px;background:var(--table2);border:2px solid var(--rim2)}
 .gcard.new{border-color:var(--gold);box-shadow:0 0 0 4px rgba(255,200,87,.18);animation:gglow 1.2s ease-out 2}
@@ -45,6 +50,8 @@ input[type="email"],input[type="password"]{width:100%;padding:10px 12px;border-r
 .nh time{margin-left:auto;color:var(--dim)}
 .nt{margin-top:6px;font-weight:600;line-height:1.45}.nt a{color:var(--text)}
 .nb{margin-top:4px;font-size:13.5px;color:var(--muted);line-height:1.55}
+.gdone{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:10px 12px;border-radius:10px;border:2px dashed var(--rim2);font-size:14px;color:var(--muted)}
+.gdone b{color:var(--text);margin-right:4px}.gdone p{flex:1 1 260px}.gdone.on{border-style:solid;border-color:var(--good)}.gdone.on b{color:var(--good)}
 .ghook{display:grid;gap:8px;padding:10px 12px;border-radius:10px;background:#1b1730;border:1px dashed var(--rim2);font-size:14px;color:var(--muted)}
 .ghook summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ghook b{color:var(--text)}
 .ghook ol{margin:4px 0 0;padding-left:20px;display:grid;gap:8px;line-height:1.55}
@@ -62,8 +69,6 @@ renderHome = function () { _renderHomeP(); if (!document.querySelector('a.plink'
 const _goP = go;
 go = function (step) {
   const a = document.querySelector('a.plink'); if (a && step !== 'home') a.remove();
-  /* 처음 화면이나 커뮤니티로 갈 때는 AI 도우미 창을 닫는다(좁은 화면에서는 창이 위쪽 버튼을 가린다) */
-  if (step !== 'q' && step !== 'assets' && step !== 'score' && step !== 'receipt') { const d = document.getElementById('aid'); if (d && d.classList.contains('open')) aiOpen(false); }
   const md = document.getElementById('md'); if (md && md.open) md.close();
   try { return _goP(step); }
   catch (e) { reportErr(e); if (step !== 'home') { try { S.step = 'home'; document.body.classList.add('home'); renderHome(); } catch (e2) { reportErr(e2); } } }

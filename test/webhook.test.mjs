@@ -79,3 +79,24 @@ test('분류 규칙이 화면(50-repo.js)과 같다', () => {
   const conf = { char: ['Game/Art/Heroes'] };
   for (const p of paths) { assert.equal(classifyPath(p), ctx.__c(p), p); assert.equal(classifyPath(p, conf), ctx.__c(p, conf), p + ' (설정 파일)'); }
 });
+
+test('캐릭터는 폴더·이름 기준 종으로 센다(화면과 서버가 같은 결과)', async () => {
+  const { countFiles } = await import('../supabase/functions/github-webhook/index.ts');
+  const code = readFileSync(new URL('../src/team/js/50-repo.js', import.meta.url), 'utf8');
+  const ctx = { AS: ['char', 'bg', 'ui', 'illus', 'sfx', 'bgm', 'text'].map((id) => ({ id })), HOOK: {}, VIEWS: {}, document: { addEventListener() {} } };
+  vm.createContext(ctx); vm.runInContext(code + '\nthis.__n = countFiles;', ctx);
+  const paths = [
+    'Assets/Characters/Slime/idle_0.png', 'Assets/Characters/Slime/idle_1.png', 'Assets/Characters/Slime/walk_0.png', // 하위 폴더 = 1종
+    'Assets/Characters/Knight/attack.png', 'Assets/Characters/Knight/sheet.png',                                         // 1종
+    'Assets/Characters/bat_fly_0.png', 'Assets/Characters/bat_fly_1.png', 'Assets/Characters/bat-hit.png',                // 이름 앞부분 bat = 1종
+    'Assets/Characters/boss.png',                                                                                          // 1종
+    'Art/Enemies/goblin_walk_left_0.png', 'Art/Enemies/goblin_walk_right_0.png',                                         // 1종
+    'Assets/UI/icons/sword.png', 'Assets/Audio/hit.wav'];
+  const a = countFiles(paths), b = ctx.__n(paths);
+  assert.equal(a.char, 11); assert.equal(a.char_kinds, 5); assert.equal(a.ui, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(b)), JSON.parse(JSON.stringify(a)));
+  const conf = { char: ['Game/Units'] };
+  const c = countFiles(['Game/Units/Archer/a.png', 'Game/Units/Archer/b.png', 'Game/Units/mage_idle.png', 'Game/Units/mage_cast.png'], conf);
+  assert.equal(c.char_kinds, 2);
+  assert.equal(ctx.__n(['Game/Units/Archer/a.png', 'Game/Units/Archer/b.png', 'Game/Units/mage_idle.png', 'Game/Units/mage_cast.png'], conf).char_kinds, 2);
+});

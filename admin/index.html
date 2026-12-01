@@ -28,7 +28,7 @@
   <section id="login" hidden>
     <h2>운영자 로그인</h2>
     <p>Supabase 대시보드에서 내 계정의 profiles.is_admin 을 true 로 바꿔 둔 계정만 쓸 수 있어요.</p>
-    <form id="loginF" class="row"><label>이메일<input id="email" type="email" required autocomplete="username"></label><label>비밀번호<input id="pw" type="password" required autocomplete="current-password"></label><button class="p">로그인</button></form>
+    <div class="row"><button type="button" class="p" id="gLogin">Google 계정으로 로그인</button></div>
   </section>
 
   <div id="app" hidden>
@@ -98,7 +98,7 @@
   function today(){ return new Date().toISOString().slice(0, 10); }
   function days(d){ return d ? Math.floor((Date.now() - new Date(d).getTime()) / 86400000) : 9999; }
   if(!cfg.supabaseUrl || !cfg.supabaseAnonKey || !window.supabase){ $('who').textContent = '아직 서버 설정이 없어요. config.json 에 supabaseUrl 과 supabaseAnonKey 를 넣고 다시 빌드해 주세요.'; return; }
-  sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' } });
 
   async function boot(){
     var s = (await sb.auth.getSession()).data.session;
@@ -129,7 +129,8 @@
     var r = await sb.from('works').select('id,created_at,tool_id,cat,title,star,status').eq('status', 'pending').order('created_at', {ascending:true}).limit(50);
     if(!r.error) $('workRows').innerHTML = r.data.map(function(w){ return '<tr><td>' + esc(w.created_at.slice(0, 10)) + '</td><td>' + esc(w.tool_id) + ' · ' + esc(w.cat) + '</td><td>' + esc(w.title) + '</td><td>' + esc(w.star) + '</td><td><button class="p" data-show="' + esc(w.id) + '">공개</button> <button data-hide="' + esc(w.id) + '">숨김</button></td></tr>'; }).join('') || '<tr><td colspan="5">검토할 결과물이 없어요.</td></tr>';
   }
-  $('loginF').addEventListener('submit', async function(e){ e.preventDefault(); say(''); var r = await sb.auth.signInWithPassword({email:$('email').value, password:$('pw').value}); if(r.error) return say('로그인하지 못했어요: ' + r.error.message, true); boot(); });
+  $('gLogin').addEventListener('click', async function(){ say(''); this.disabled = true; var r = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } }); if(r.error){ this.disabled = false; say('Google 로그인을 시작하지 못했어요: ' + r.error.message, true); } });
+  sb.auth.onAuthStateChange(function(ev){ if(ev === 'SIGNED_IN'){ if(/[?&]code=/.test(location.search)) history.replaceState(null, '', location.pathname); boot(); } });
   $('out').addEventListener('click', async function(){ await sb.auth.signOut(); boot(); });
   $('noticeF').addEventListener('submit', async function(e){
     e.preventDefault();

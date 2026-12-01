@@ -4,11 +4,13 @@
 //     - src/team/js 의 연결 코드(서버·AI·저장·소식·GitHub)는 화면 스크립트 안쪽 /*__MODULES__*/ 자리에 이름 순서대로 들어간다.
 //  2) 이전 화면: src/js/*.js → dist/classic.html (비교·보관용)
 //  3) 운영 화면: admin/index.html → dist/admin.html
+// 빌드 전에 핵심 구조 잠금(locks.json)을 대조한다. 잠금 영역이 바뀌었으면 빌드를 멈춘다(tools/lock.mjs).
 // 설정은 Vercel 같은 배포 서비스의 환경 변수를 먼저 보고, 없으면 config.json 을 본다. 비밀 키는 넣지 않는다.
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { buildPool } from './tools-pool.mjs';
+import { checkLocks, lockHelp } from './tools/lock.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const read = (p) => readFileSync(path.join(root, p), 'utf8');
@@ -36,12 +38,12 @@ export function config() {
 const SB_LIB = '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.min.js"></script>\n';
 
 /* 새 화면. cfg 가 비어 있으면 서버 없이 시안처럼 동작한다. expose 는 자동 검사용 사본에서 화면 안쪽 값을 밖에서 보게 한다 */
-export function buildTeam(cfg, { expose = false, lib = !!cfg.supabaseUrl } = {}) {
-  let html = read('src/team/index.html');
+export function buildTeam(cfg, { expose = false, lib = !!cfg.supabaseUrl, src } = {}) {
+  let html = src != null ? src : read('src/team/index.html');
   const pool = buildPool();
   const mods = teamFiles().map((f) => '/* ---- ' + f + ' ---- */\n' + read('src/team/js/' + f)).join('\n');
   const testHook = expose ? '\nwindow.__t = { S, PF, POOL, COMM, HOOK, VIEWS, go, compute, tool, poolT, ownedList, openProfile, openUpload, openWork, $, get CLOUD() { return typeof CLOUD !== "undefined" ? CLOUD : null; }, ev: (s) => eval(s) };\n' : '';
-  for (const k of ['/*__POOL__*/[]', '/*__MODULES__*/', '<!--__HEAD__-->']) if (!html.includes(k)) throw new Error('src/team/index.html 에 ' + k + ' 자리가 없어요');
+  for (const k of ['/*__POOL__*/[]', '/*__MODULES__*/', '<!--__HEAD__-->']) { const n = html.split(k).length - 1; if (n !== 1) throw new Error('src/team/index.html 에 ' + k + ' 자리가 ' + (n ? n + '곳 있어요(한 곳이어야 함)' : '없어요')); }
   html = html.replace('/*__POOL__*/[]', () => safeJson(pool))
     .replace('/*__MODULES__*/', () => mods + testHook)
     .replace('<!--__HEAD__-->', () => (lib ? SB_LIB : '') + '<script>window.MAP_CONFIG=' + safeJson(cfg) + ';</script>');
@@ -51,6 +53,9 @@ export function buildTeam(cfg, { expose = false, lib = !!cfg.supabaseUrl } = {})
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  // 0) 핵심 구조 잠금 대조: 잠금 영역(src/team/index.html 의 🔒 표시 사이, src/team/js/*.js)이 locks.json 과 다르면 멈춘다
+  const locked = checkLocks();
+  if (locked.length) { console.error(lockHelp(locked)); process.exit(1); }
   const cfg = config();
   mkdirSync(path.join(root, 'dist'), { recursive: true });
   const out = (name, html) => writeFileSync(path.join(root, 'dist', name), html);

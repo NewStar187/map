@@ -13,13 +13,13 @@ const W = +(process.argv[2] || 1440);
     const p = await ctx.newPage(); p.setDefaultTimeout(3000);
     const errs = []; p.on('pageerror', (e) => errs.push(e.message + ' @ ' + (e.stack || '').split('\n').slice(1, 3).join(' | ')));
     p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|fonts|ERR_/.test(m.text())) errs.push('console: ' + m.text()); });
+    await p.addInitScript(() => { try { localStorage.setItem('map.tut.seen', '1'); } catch (e) {} });
     await p.addInitScript(() => { window.__mockExtra = (db) => { db.profiles.forEach((x) => { x.owned_tools = ['aseprite']; x.owned_custom = []; }); db.games = [{ id: '55555555-5555-4555-8555-555555555555', user_id: '11111111-1111-4111-8111-111111111111', name: '예전 화면 견적', quote_kind: 'one', setup: {}, picks: {}, qty: {}, data: { snap: { live: 1 }, logs: [] }, updated_at: '2026-11-20T00:00:00Z' }]; db.news_items = [{ id: 1, tool_id: 'aseprite', title: 'Aseprite v1.3.9', url: 'https://example.com/a', kind: 'release', published_at: new Date().toISOString() }]; }; });
     await p.goto('file://' + path.resolve(__dirname, '../dist/' + (mode === 'cloud' ? 'index.cloud.test.html' : 'index.test.html'))); await p.waitForTimeout(700);
     const ev = (f) => p.evaluate(f);
-    if (mode === 'cloud') { await ev(() => __t.ev('openLogin()')); await p.fill('#lgEmail', 'a@b.c'); await p.fill('#lgPw', 'right-password'); await p.click('#lgF button[type=submit]'); await p.waitForTimeout(900); }
+    if (mode === 'cloud') { await ev(() => { window.__oauthAuto = true; __t.ev('openLogin()'); }); await p.click('#md [data-lg="google"]'); await p.waitForTimeout(900); await ev(() => { const d = document.querySelector('#md'); if (d.open) d.close(); }); }
     const ok = (c, m, x) => { console.log((c ? 'ok  ' : 'FAIL') + ` [${mode}] ${m}` + (c || !x ? '' : ' → ' + x)); if (!c) fail++; };
     const closeMd = () => ev(() => { const d = document.querySelector('#md'); if (d.open) d.close(); });
-    const closeAid = () => ev(() => { const x = document.querySelector('#aid'); if (x.classList.contains('open')) document.querySelector('#aibtn').click(); });
     const backHome = async (label) => {
       const e0 = errs.length; await closeMd();
       const vis = await p.isVisible('#homeb');
@@ -59,18 +59,14 @@ const W = +(process.argv[2] || 1440);
     ok(await ev(() => __t.S.step === 'games'), '견적 저장 → 내 견적 화면으로 이동');
     await backHome('견적 저장 직후 내 견적');
     await p.click('[data-go="games"]'); await p.waitForTimeout(300); await backHome('처음 화면 메뉴 → 내 견적서 확인');
-    // AI 도우미 창을 연 채로, 내 정보 창을 닫은 뒤에도 돌아가는지
-    await toReceipt(); await p.click('#aibtn'); await p.waitForTimeout(300);
-    if (W > 700) await backHome('AI 도우미 창이 열린 견적서');
-    else { ok(await p.isVisible('#aid .x, #aid [aria-label="닫기"], #aid button'), 'AI 도우미 창(좁은 화면)에 닫기 버튼이 보임'); await closeAid(); await p.waitForTimeout(300); await backHome('AI 도우미 창을 닫은 뒤 견적서'); }
-    await ev(() => __t.go('home')); ok(await ev(() => !document.querySelector('#aid').classList.contains('open')), '처음 화면으로 가면 AI 도우미 창이 닫힘');
+    // 내 정보 창을 닫은 뒤에도 돌아가는지
     await ev(() => { __t.openProfile(); }); await p.waitForTimeout(200); await p.keyboard.press('Escape'); await p.waitForTimeout(200); await toDex(); await backHome('내 정보 창을 닫은 뒤 커뮤니티');
     // 버튼 하나씩 눌러 보기
     for (const [label, fn] of [['1단계(게임 정보)', toQ], ['2단계(에셋)', toAssets], ['견적서', toReceipt], ['내 견적', toGames], ['커뮤니티', toDex], ['도구 페이지', toTool]]) { await fn(); await poke(label, fn); }
     // 처음 화면 메뉴 전부
     await ev(() => __t.go('home')); await p.waitForTimeout(300);
     const items = await ev(() => [...document.querySelectorAll('.pmenu .pbtn')].map((x) => x.dataset.go));
-    for (const g of items) { await ev(() => __t.go('home')); await p.waitForTimeout(250); await closeMd(); await p.click(`.pmenu [data-go="${g}"]`).catch(() => {}); await p.waitForTimeout(350); await closeMd(); await backHome('메뉴 ' + g); }
+    for (const g of items) { await ev(() => __t.go('home')); await p.waitForTimeout(250); await closeMd(); await p.click(`.pmenu [data-go="${g}"]`).catch(() => {}); await p.waitForTimeout(350); await closeMd(); if (g === 'tutorial') { ok(await p.isVisible('#tut .tut-box'), '메뉴 tutorial → 안내원 슬라임이 뜸'); await p.keyboard.press('Escape'); await p.waitForTimeout(200); ok(await ev(() => __t.S.step === 'home' && document.querySelector('#tut').hidden), '튜토리얼을 Esc 로 끝내면 처음 화면'); continue; } await backHome('메뉴 ' + g); }
     ok(!errs.length, '전체 오류 없음', errs.join(' || ').slice(0, 800));
     await ctx.close();
   }
