@@ -181,6 +181,16 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
 
   r = await ev(() => { $('#md').close(); return __t.ev("(() => { const st = resumeFlow(); return { st, genre: S.ans.genre.length, left: sessionStorage.getItem('map.resume') }; })()"); });
   ok(r.st === 'assets' && r.genre > 0 && r.left === null, 'Google 로그인에서 돌아오면 보관한 견적으로 이어서 진행', r);
+  // 12) 처음 화면에서 로그인해도 등장 연출을 다시 재생하지 않음 · 회원 가입 직후 튜토리얼 시작
+  await ev(() => { $('#md').close(); localStorage.removeItem('map.tut.seen'); window.__mockdb.profiles.forEach((x) => { x.created_at = new Date().toISOString(); }); go('home'); }); await p.waitForTimeout(1200);
+  r = await ev(() => { window.__ts0 = document.querySelector('.ts'); return document.querySelector('#tut').hidden; });
+  ok(r, '첫 방문에는 튜토리얼이 저절로 뜨지 않음');
+  await ev(() => { window.__oauthAuto = true; }); await p.click('#acctb'); await p.waitForTimeout(1800);
+  r = await ev(() => ({ same: document.querySelector('.ts') === window.__ts0, tut: !document.querySelector('#tut').hidden, n: document.querySelector('#tutStep').textContent, user: !!CLOUD.user }));
+  ok(r.user && r.same, '처음 화면에서 로그인해도 화면 전체를 다시 그리지 않음(메뉴만 갱신)', r);
+  ok(r.tut && /^1 \//.test(r.n), '회원 가입 직후 처음 화면에서 튜토리얼이 시작됨', r);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+
   ok(!errs.length, '화면 오류 없음', errs);
   console.log(fail ? `실패 ${fail}건` : '모두 통과'); await b.close(); process.exit(fail ? 1 : 0);
 })();

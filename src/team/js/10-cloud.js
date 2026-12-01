@@ -159,11 +159,13 @@ function onAuth(session) {
   if (was === now.id && CLOUD.profile) return;
   acctBtn(); if (LG && $('#md').open) $('#md').close();
   let back = false; try { back = sessionStorage.getItem('map.loginToast') === '1'; sessionStorage.removeItem('map.loginToast'); } catch (e) {}
-  refreshProfile().then(() => Promise.all([loadUnlocks(), loadWorks()])).then(() => { CLOUD.revLoaded = {}; CLOUD.after.forEach(f => f('in')); cloudRefresh(); acctBtn(); if (back) toast(`${(CLOUD.profile && CLOUD.profile.nickname) || 'Google 계정'}(으)로 로그인되었습니다.`); }).catch(e => cloudErr(e, '내 정보를 불러오지'));
+  refreshProfile().then(() => Promise.all([loadUnlocks(), loadWorks()])).then(() => { CLOUD.revLoaded = {}; CLOUD.after.forEach(f => f('in')); cloudRefresh(); acctBtn(); if (back) toast(`${(CLOUD.profile && CLOUD.profile.nickname) || 'Google 계정'}(으)로 로그인되었습니다.`);
+    /* 회원 가입 직후(방금 Google 화면에서 돌아왔고 계정이 10분 안에 만들어짐)면 튜토리얼을 시작한다 */
+    const born = CLOUD.profile && Date.parse(CLOUD.profile.created_at); if (back && born && Date.now() - born < 10 * 60 * 1000 && HOOK.onSignup) HOOK.onSignup(); }).catch(e => cloudErr(e, '내 정보를 불러오지'));
 }
 function refreshProfile() {
   if (!CLOUD.user) return Promise.resolve();
-  return CLOUD.sb.from('profiles').select('nickname,tokens,is_admin,owned_tools,owned_custom').eq('id', CLOUD.user.id).single().then(r => {
+  return CLOUD.sb.from('profiles').select('nickname,tokens,is_admin,owned_tools,owned_custom,created_at').eq('id', CLOUD.user.id).single().then(r => {
     if (r.error) throw r.error;
     const first = !CLOUD.profile; CLOUD.profile = r.data; S.tok = r.data.tokens; hud();
     if (first) mergeOwned(r.data);

@@ -69,7 +69,7 @@ function loadGames() {
   });
 }
 CLOUD.after.push(kind => {
-  if (kind === 'in') loadGames().then(() => { if (S.step === 'games') VIEWS.games(); if (S.step === 'home') renderHome(); }).catch(e => cloudErr(e, '저장한 견적을 불러오지'));
+  if (kind === 'in') loadGames().then(() => { if (S.step === 'games') VIEWS.games(); if (S.step === 'home') refreshHome(); }).catch(e => cloudErr(e, '저장한 견적을 불러오지'));
   else { for (let i = GAMES.length - 1; i >= 0; i--) if (GAMES[i].cloudId) GAMES.splice(i, 1); }
 });
 function deleteGame(g) {

@@ -71,4 +71,4 @@ HOOK.homeItems = () => {
 /* 도감 위쪽에 소식 보기 버튼 */
 const _renderDex = renderDex;
 renderDex = function () { _renderDex(); if (!CLOUD.on) return; const h = document.querySelector('#main .qhead'); if (h && !h.querySelector('[data-go="news"]')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn2'; b.dataset.go = 'news'; b.textContent = '도구 소식'; h.appendChild(b); } };
-if (CLOUD.on) loadNews().then(() => { if (S.step === 'home' && freshMine()) renderHome(); });
+if (CLOUD.on) loadNews().then(() => { if (S.step === 'home' && freshMine()) refreshHome(); });

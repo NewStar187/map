@@ -509,6 +509,7 @@ main{position:relative;z-index:1}
 .pmenu{display:grid;gap:20px;width:min(380px,100%);margin:18px 0 0;padding:0 4px;list-style:none}
 .pbtn{position:relative;width:100%;min-height:64px;display:grid;place-items:center;padding:12px;border:0;background:#2a2350;color:#fff;
   box-shadow:0 -4px 0 #0e0b1f,0 4px 0 #0e0b1f,-4px 0 0 #0e0b1f,4px 0 0 #0e0b1f,inset 0 4px 0 #463c80,inset 0 -6px 0 #1a1537;animation:slideIn .5s cubic-bezier(.2,1.2,.4,1) both;animation-delay:calc(.6s + var(--i) * .08s)}
+.pmenu.still .pbtn{animation:none}
 .pbtn.primary{background:#8f7ff0;box-shadow:0 -4px 0 #0e0b1f,0 4px 0 #0e0b1f,-4px 0 0 #0e0b1f,4px 0 0 #0e0b1f,inset 0 4px 0 #c9bfff,inset 0 -6px 0 #5d4fc0}
 .pbtn.on{transform:translateY(-3px);box-shadow:0 -4px 0 #ffc857,0 4px 0 #ffc857,-4px 0 0 #ffc857,4px 0 0 #ffc857,0 8px 0 #0e0b1f,inset 0 4px 0 #463c80,inset 0 -6px 0 #1a1537}
 .pbtn.primary.on{box-shadow:0 -4px 0 #ffc857,0 4px 0 #ffc857,-4px 0 0 #ffc857,4px 0 0 #ffc857,0 8px 0 #0e0b1f,inset 0 4px 0 #c9bfff,inset 0 -6px 0 #5d4fc0}
@@ -2189,21 +2190,25 @@ function arrowPx(sc) {
   cells.forEach(([x, y]) => { g.fillStyle = x === 1 || y <= 2 + 0 * x ? '#ffe7a0' : '#ffc857'; g.fillRect(x, y, 1, 1); });
   c.className = 'pxi'; c.style.width = 8 * sc + 'px'; c.style.height = 11 * sc + 'px'; return c;
 }
-function renderHome() {
-  stopSeq(); const going = S.lastFlow && FLOW.includes(S.lastFlow);
-  HM.items = [
+/* 처음 화면 메뉴 목록. 로그인·소식 도착처럼 처음 화면에 머무는 동안 목록만 바뀔 때는 refreshHome 이 메뉴만 바꾼다 */
+function homeList() {
+  const going = S.lastFlow && FLOW.includes(S.lastFlow);
+  return [
     ...(going ? [['continue', '이어서 진행', `${{ q: '게임 정보', assets: '에셋 구성', score: '견적 정산', receipt: '견적서' }[S.lastFlow]} 단계부터 이어서 진행합니다`]] : []),
     ['new', '새 견적 작성', '예산, 장르, 그림체, 시점 순서로 견적을 작성합니다'], ...(HOOK.homeItems ? HOOK.homeItems() : []), ['dex', '커뮤니티', '도구별 이용 후기와 결과물을 확인합니다'], ['games', '내 견적서 확인', HOOK.gamesDesc ? HOOK.gamesDesc() : '저장한 견적서를 다시 확인합니다']];
+}
+function renderHome() {
+  stopSeq(); HM.items = homeList();
   HM.i = 0;
   $('#main').innerHTML = `<section class="ts" aria-label="처음 화면">
     <span class="fi a" data-fi="0" aria-hidden="true"></span><span class="fi b" data-fi="1" aria-hidden="true"></span><span class="fi c" data-fi="2" aria-hidden="true"></span><span class="fi d" data-fi="3" aria-hidden="true"></span>
     <h1 class="plogo" id="plogo" aria-label="MAP"></h1>
     <p class="tline tsub2" id="tsub">MY ASSET PRESET</p>
     <p class="tline ttag2" id="ttag">게임 정보와 에셋을 선택하면<br>필요한 AI 도구 조합과 월 비용을 견적서로 안내합니다.</p>
-    <ul class="pmenu" aria-label="메뉴">${HM.items.map(([g, b], i) => `<li><button type="button" class="pbtn ${i === 0 ? 'primary on' : ''}" style="--i:${i}" data-go="${g}" data-mi="${i}"><span class="pcur"></span><span class="plab">${b}</span></button></li>`).join('')}</ul>
+    <ul class="pmenu" aria-label="메뉴">${homeMenuHTML(HM.items)}</ul>
     <div class="pdesc" id="pdesc" aria-live="polite"></div>
     <p class="tline press2" id="ppress" aria-hidden="true">↑ ↓ 키로 선택, Enter 키로 실행</p></section>`;
-  document.querySelectorAll('.pmenu .pbtn').forEach(b => { b.addEventListener('mouseenter', () => homeSel(+b.dataset.mi)); b.addEventListener('focus', () => homeSel(+b.dataset.mi)); });
+  homeMenuBind();
   nav(''); hud(); startBg();
   const all = HM.items.map(x => x[1] + x[2]).join('') + '카드 몇 장만 고르면, 내 게임에 필요한 에셋과 AI 도구 조합을 견적 3장으로 뽑아 드려요. 로 고르고 Enter';
   const paint = () => {
@@ -2215,6 +2220,19 @@ function renderHome() {
   };
   const p = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('700 16px "IBM Plex Sans KR"', all), document.fonts.load('500 12px "IBM Plex Sans KR"', all)]) : Promise.resolve();
   p.catch(() => {}).then(paint);
+}
+const homeMenuHTML = items => items.map(([g, b], i) => `<li><button type="button" class="pbtn ${i === 0 ? 'primary' : ''} ${i === HM.i ? 'on' : ''}" style="--i:${i}" data-go="${g}" data-mi="${i}"><span class="pcur"></span><span class="plab">${b}</span></button></li>`).join('');
+function homeMenuBind() { document.querySelectorAll('.pmenu .pbtn').forEach(b => { b.addEventListener('mouseenter', () => homeSel(+b.dataset.mi)); b.addEventListener('focus', () => homeSel(+b.dataset.mi)); }); }
+/* 처음 화면에 머무는 동안 메뉴 목록만 바뀌면(로그인 후 '이어서 진행'·소식 항목 등) 메뉴만 다시 그린다.
+   화면 전체를 다시 그리면 등장 연출이 처음부터 다시 재생되어 끊기는 것처럼 보이기 때문이다 */
+function refreshHome() {
+  if (S.step !== 'home') return;
+  const menu = document.querySelector('.ts .pmenu'); if (!menu) { renderHome(); return; }
+  const items = homeList(); if (JSON.stringify(items) === JSON.stringify(HM.items)) return;
+  HM.items = items; HM.i = Math.min(HM.i, items.length - 1);
+  menu.classList.add('still'); menu.innerHTML = homeMenuHTML(items); homeMenuBind();
+  menu.querySelectorAll('.pbtn').forEach(b => b.querySelector('.pcur').appendChild(arrowPx(4)));
+  homeSel(HM.i);
 }
 function homeSel(i) {
   const bs = [...document.querySelectorAll('.pmenu .pbtn')]; if (!bs.length) return; HM.i = (i + bs.length) % bs.length; bs.forEach((b, k) => b.classList.toggle('on', k === HM.i));
@@ -2691,7 +2709,7 @@ document.addEventListener('click', e => {
 /* 🔒 END:modules-slot */
 /* ✏️ ZONE:tutorial */
 /* ============================== 튜토리얼: 안내원 슬라임 ==============================
-   - 처음 화면 메뉴의 '튜토리얼'(data-go="tutorial")로 시작한다. 처음 온 사람에게는 처음 화면에서 먼저 물어본다(map.tut.seen).
+   - 처음 화면 메뉴의 '튜토리얼'(data-go="tutorial")을 누르거나, 회원 가입(첫 Google 로그인) 직후에 시작한다(HOOK.onSignup, map.tut.seen).
    - 실제 화면 위에 덮개를 씌우고 짚는 곳만 밝게 남긴 뒤, 아래(또는 위) 대화창에서 슬라임이 설명한다.
    - '직접 해 보기' 단계(act)는 덮개가 클릭을 막지 않는다. 조건이 채워지면 다음 대사로 넘어간다.
    - 연습 견적은 시작할 때 지금 견적 상태를 보관했다가, 끝내거나 그만두면 그대로 되돌린다.
@@ -2923,18 +2941,13 @@ function tutBack() {
   const last = TUT.last || { key: 'home', index: 0 };
   tutOpenCard(last.key, last.index);
 }
-/* 처음 온 사람에게 처음 화면에서 한 번 물어본다 */
+/* 튜토리얼은 두 경우에만 시작한다: ① 처음 화면 메뉴의 '튜토리얼'을 누를 때 ② 회원 가입(Google 계정으로 처음 로그인)한 직후.
+   가입 직후에 견적을 작성하던 중이면(로그인하고 견적서로 돌아온 경우) 처음 화면으로 돌아왔을 때 시작한다 */
+HOOK.onSignup = () => { if (tutSeen() || TUT.on) return; TUT.pend = true; tutSchedule(); };
 function tutAskCheck() {
-  if (TUT.ask && S.step !== 'home') { tutHide(); return; }
-  if (TUT.ask || TUT.asked || S.step !== 'home' || tutSeen() || $('#md').open) return;
-  TUT.asked = true;
-  setTimeout(() => {
-    if (TUT.on || S.step !== 'home' || $('#md').open) return;
-    TUT.ask = true; tutShow('ask'); $('#tutStep').textContent = '';
-    tutType('처음 왔구나! 나는 안내원 슬라임이야. 사용법을 알려 줄까? 1분이면 돼.');
-    $('#tutActs').innerHTML = '<span class="sp"></span><button type="button" class="tut-b" data-tut="no">괜찮아, 혼자 볼게</button><button type="button" class="tut-b main" data-tut="yes">알려 줘 ▶</button>';
-    tutPlace(null, true); TBOX.classList.remove('top');
-  }, 700);
+  if (!TUT.pend || TUT.on || S.step !== 'home' || $('#md').open) return;
+  TUT.pend = false;
+  setTimeout(() => { if (!TUT.on && S.step === 'home' && !$('#md').open) tutStart(); else TUT.pend = true; }, 600);
 }
 
 /* ---------- 버튼·키보드·화면 변화 ---------- */
@@ -2948,8 +2961,6 @@ TEL.addEventListener('click', e => {
   else if (a === 'go' && st?.go) tq(st.go)?.click();
   else if (a === 'quit') { if (TUT.on) tutQuit(); else { tutMark(); tutHide(); } }
   else if (a === 'back') tutBack();
-  else if (a === 'yes') tutStart();
-  else if (a === 'no') { tutMark(); tutHide(); toast('튜토리얼은 처음 화면 메뉴에서 언제든 볼 수 있습니다.'); }
   else if (a === 'fin') { tutRestore(); tutHide(); } /* 이동은 같은 버튼의 data-go 로 잠긴 이동 코드가 한다 */
 });
 addEventListener('keydown', e => {

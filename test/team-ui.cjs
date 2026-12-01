@@ -15,7 +15,7 @@ const OUT = path.resolve(__dirname, 'shots'); require('fs').mkdirSync(OUT, { rec
   const rows = () => ev(() => [...document.querySelectorAll('.rcp .rl')[0].querySelectorAll('li')].map(l => l.innerText.replace(/\s+/g, ' ')));
   await p.addInitScript(() => { try { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('map.tut.seen', '1'); /* 첫 방문 튜토리얼 안내는 아래 전용 단계에서 검사한다 */ } catch (e) {} });
   await p.goto(F); await p.waitForTimeout(500);
-  await p.evaluate(() => __t.ev('Object.assign(window, { POOL, COMM, PF, S, compute, go, loadExample, openProfile, openUpload, tool, ro, $, poolT, GAMES, VIEWS, HOOK, flowLoad, classifyPath, countFiles, parseRepo })'));
+  await p.evaluate(() => __t.ev('Object.assign(window, { refreshHome, POOL, COMM, PF, S, compute, go, loadExample, openProfile, openUpload, tool, ro, $, poolT, GAMES, VIEWS, HOOK, flowLoad, classifyPath, countFiles, parseRepo })'));
   await step('load', () => ev(() => ({ pool: POOL.length, comm: COMM.tools.length, listed: COMM.tools.filter(t => t.listed).length, ase: tool('aseprite').price })));
   await step('example receipt', async () => { await ev(() => { localStorage.clear(); PF.own = []; PF.custom = []; loadExample(); }); await receipt(); await shot('receipt', true);
     return { rows: await rows(), sum: await ev(() => $('#sumB').textContent), alts: await ev(() => Object.fromEntries(Object.entries(compute().alts).map(([k, v]) => [k, v.length]))) }; });
@@ -73,23 +73,27 @@ const OUT = path.resolve(__dirname, 'shots'); require('fs').mkdirSync(OUT, { rec
     const r = await ev(() => ({ cap: [...document.querySelectorAll('.cfig figcaption')].slice(0, 2).map(x => x.innerText.replace(/\s+/g, ' ')), txt: document.querySelector('.ralts') ? document.querySelector('.ralts').innerText : '', calc: document.querySelector('.rcalc').innerText }));
     if (!r.cap.length || /검증 전 도구는 자동 견적에 넣지 않으며/.test(r.txt) || !/방향·애니메이션/.test(r.calc)) throw new Error(JSON.stringify(r)); return r; });
   await step('receipt particles', () => ev(() => [ro('Poly Haven', 'polyhaven'), ro('Ludo.ai', 'ludo'), ro('Beatoven.ai', 'beatoven'), ro('Kenney', 'kenney'), ro('Blender', 'blender'), ro('Tiled', 'tiled')]));
-  await step('튜토리얼: 첫 방문 안내 → 연습 → 끝내면 원래 견적으로', async () => {
-    const before = await ev(() => { localStorage.removeItem('map.tut.seen'); __t.ev('TUT.asked = false'); const b = { style: S.ans.style.slice(), last: S.lastFlow }; go('home'); return b; });
-    await p.waitForTimeout(1100);
-    const ask = await ev(() => ({ shown: !document.querySelector('#tut').hidden, ask: document.querySelector('#tut').classList.contains('ask') }));
-    await p.click('[data-tut="yes"]'); await p.waitForTimeout(200);
-    const s1 = await ev(() => document.querySelector('#tutStep').textContent);
+  await step('튜토리얼: 첫 방문에는 뜨지 않고 메뉴로 시작 → 연습 → 끝내면 원래 견적으로', async () => {
+    const before = await ev(() => { localStorage.removeItem('map.tut.seen'); const b = { style: S.ans.style.slice(), last: S.lastFlow }; go('home'); return b; });
+    await p.waitForTimeout(1300);
+    const quiet = await ev(() => document.querySelector('#tut').hidden);
+    await p.click('.pmenu [data-go="tutorial"]'); await p.waitForTimeout(300);
+    const s1 = await ev(() => ({ shown: !document.querySelector('#tut').hidden, n: document.querySelector('#tutStep').textContent }));
     for (let i = 0; i < 3; i++) { await p.click('#tut [data-tut="next"]'); await p.waitForTimeout(120); }
     await p.click('#tut [data-tut="run"]'); await p.waitForTimeout(400); await shot('tutorial-q0');
-    const prac = await ev(() => ({ step: S.step, qi: S.qi, budget: S.ans.budget.length, say: document.querySelector('#tutSr').textContent }));
+    const prac = await ev(() => ({ step: S.step, qi: S.qi, budget: S.ans.budget.length }));
     await p.click('#tut [data-tut="next"]'); await p.waitForTimeout(300); /* 진행 지도 설명 다음이 '직접 골라 보기' 단계 */
     await p.click('#qwork [data-opt]'); await p.waitForTimeout(400);
-    const s2 = await ev(() => ({ n: document.querySelector('#tutStep').textContent, say: document.querySelector('#tutSr').textContent }));
+    const s2 = await ev(() => document.querySelector('#tutSr').textContent);
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     const after = await ev(() => ({ step: S.step, hidden: document.querySelector('#tut').hidden, style: S.ans.style.slice(), last: S.lastFlow, seen: localStorage.getItem('map.tut.seen') }));
-    const r = { ask, s1, prac, s2, after };
-    if (!ask.shown || !ask.ask || !/^1 \//.test(s1) || prac.step !== 'q' || prac.qi !== 0 || prac.budget || !/게임 정보/.test(s2.say) || after.step !== 'home' || !after.hidden || after.style.join() !== before.style.join() || after.last !== before.last || after.seen !== '1') throw new Error(JSON.stringify(r));
+    const r = { quiet, s1, prac, s2, after };
+    if (!quiet || !s1.shown || !/^1 \//.test(s1.n) || prac.step !== 'q' || prac.qi !== 0 || prac.budget || !/게임 정보/.test(s2) || after.step !== 'home' || !after.hidden || after.style.join() !== before.style.join() || after.last !== before.last || after.seen !== '1') throw new Error(JSON.stringify(r));
     return r; });
+  await step('처음 화면에 머무는 동안 메뉴가 바뀌어도 등장 연출을 다시 재생하지 않음', async () => {
+    await ev(() => go('home')); await p.waitForTimeout(300);
+    const r = await ev(() => { const sec = document.querySelector('.ts'); const n0 = document.querySelectorAll('.pmenu .pbtn').length; S.lastFlow = S.lastFlow ? null : 'q'; refreshHome(); return { same: sec === document.querySelector('.ts'), still: document.querySelector('.pmenu').classList.contains('still'), n0, n1: document.querySelectorAll('.pmenu .pbtn').length, arrows: document.querySelectorAll('.pmenu .pcur canvas').length }; });
+    if (!r.same || !r.still || r.n0 === r.n1 || r.arrows !== r.n1) throw new Error(JSON.stringify(r)); return r; });
   await step('h-overflow', () => ev(() => document.documentElement.scrollWidth - innerWidth));
   console.log('errors total', errs.length); await b.close();
 })();

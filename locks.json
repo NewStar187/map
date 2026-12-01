@@ -15,9 +15,9 @@
   },
   "files": {
     "src/team/js/05-style.js": "50a5e3d8094ac3ee3fc7c1f85eda1fcdb6beeacc7e7ae992b0d8088653561167",
-    "src/team/js/10-cloud.js": "bdd6798c5e6a905996eb0fcbc5bee8c0c9e204130695454cc06b257108a042b1",
-    "src/team/js/20-saves.js": "303c328761bb0b9e8e7dba699fbcdd092ba6d592c426ee7b7c3e5f7ab6fb3b8e",
-    "src/team/js/40-news.js": "4610393b7d2dc86fe619d13d82037ff605d8ae12a82981fb44cce5f2164690d8",
+    "src/team/js/10-cloud.js": "26cf36813b80d8663bed9387a9af782388b17aa6b73e42287599e5873d7ac8a4",
+    "src/team/js/20-saves.js": "55eff1fae069df4610cd1ff541b916529850cec28f0a59561ae14223d6725695",
+    "src/team/js/40-news.js": "1f9fbaf055670a23fe9a159d39af862c9362954d3a33ee5a8a0e6385779edf67",
     "src/team/js/50-repo.js": "f9bada0109a8f815717692f1b18650b81e75cf861b988e2621e1e8ce05535aa4"
   }
 }
