@@ -887,6 +887,17 @@ body:not(.home){background:#0f0b20}
 .ralts .ovr{font-style:normal;font-size:11.5px;font-weight:700;color:var(--mult)}
 .bcust{cursor:default;grid-template-rows:auto auto}.bcust .tw{grid-row:1/3}.bcust .brow{grid-column:1/-1;display:flex;align-items:center;gap:6px;margin:4px 0 2px;width:100%}.bcust .err{grid-column:1/-1}.bcust .brow input{flex:1;min-width:0;min-height:38px;padding:6px 10px;border-radius:10px;border:2px solid var(--rim2);background:#0f0d18;color:var(--text);font:inherit;font-size:15px}
 .bcust .brow .btn2{min-height:38px;padding:0 12px}.bcust .err{font-size:12.5px;color:var(--mult)}.bcust.on{box-shadow:inset 0 0 0 3px var(--gold)}.bcust.on .ck{opacity:1}
+.tpv{position:fixed;z-index:42;padding:14px;border-radius:16px;background:#0f0d18;border:2px solid var(--accent);box-shadow:0 18px 40px rgba(0,0,0,.6);pointer-events:none;opacity:0;transform:translateY(-6px) scale(.97);transform-origin:50% 0;transition:opacity .18s ease,transform .22s cubic-bezier(.2,1.2,.4,1)}
+.tpv.up{transform-origin:50% 100%;transform:translateY(6px) scale(.97)}.tpv.on{opacity:1;transform:none}
+.tpv-h{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}.tpv-h b{font-size:16px}.tpv-h span{font-size:12.5px;color:var(--muted)}
+.tpv-l{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.tpv-l li{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;align-items:center;opacity:0;transform:translateX(-8px)}
+.tpv.on .tpv-l li{animation:tpvIn .28s ease forwards;animation-delay:calc(var(--i) * 60ms + 60ms)}
+@keyframes tpvIn{to{opacity:1;transform:none}}
+.tpv-l img,.tpv-l canvas{width:96px;height:64px;border-radius:8px;object-fit:cover;image-rendering:pixelated;background:#1d1930}
+.tpv-l b{display:block;font-size:13.5px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tpv-l small{font-size:12px;color:var(--muted)}
+.tpv-e{font-size:13.5px;color:var(--muted);padding:6px 0}.tpv-f{margin-top:10px;font-size:11.5px;color:var(--dim)}
+@media (prefers-reduced-motion:reduce){.tpv,.tpv.on .tpv-l li{transition:none;animation:none;opacity:1;transform:none}}
 /* ✏️ ZONE:tutorial-css */
 /* 튜토리얼 화면 스타일: 안내원 슬라임 대화창 + 짚는 곳만 밝게 남기는 덮개 */
 .tut[hidden]{display:none}
@@ -1191,6 +1202,9 @@ const QS = [
 /* 질문 순서: 예산 → 장르 → 그림체 → 시점(그다음 5단계가 에셋 구성) */
 QS.unshift(...QS.splice(QS.findIndex(q => q.id === 'budget'), 1));
 const QG = id => QS.find(q => q.id === id);
+/* 직접 추가한 그림체(cs-…)·시점(cv-…): 사용자가 고른 '가장 비슷한 항목'(기준)으로 견적을 계산한다. 그림체 기준은 도구 분류(도트·2D·3D), 시점 기준은 방향 수를 정한다 */
+const OBASE = {};
+const optBase = id => OBASE[id] || id;
 /* 예산: 정해진 단계(b0~b10), 무제한(bu), 직접 입력('c:금액'). 고르지 않았거나 예전 견적의 '미정'(bq)이면 null → 견적은 월 5만 원 기준 */
 const BUDW = { b0: 0, b1: 10000, b3: 30000, b5: 50000, b10: 100000, bu: Infinity };
 const budgetWon = id => id in BUDW ? BUDW[id] : /^c:\d{1,8}$/.test(id || '') ? +String(id).slice(2) : null;
@@ -1260,11 +1274,11 @@ const EX = { genre: ['roguelike', 'action'], style: ['px32'], view: ['top'], bud
 function compute() {
   const a = S.ans, cnt = S.cnt, focus = S.focus.filter(k => cnt[k] > 0), bud = a.budget[0];
   const has = k => cnt[k] > 0;
-  const real = a.style.filter(s => s !== 'unknown');
+  const real = a.style.map(optBase).filter(s => s !== 'unknown');
   const pixel = !real.length || real.some(s => /^px/.test(s));
   const three = !pixel && real.every(s => s === 'lowpoly' || s === 'toon3d');
   /* 캐릭터 방향: 탑다운·쿼터뷰 4, 사이드뷰 2, 고정 화면·3D·방향이 없는 장르(비주얼 노벨·카드·퍼즐·리듬)는 방향 그림 없음 */
-  const NODIR = ['vn', 'card', 'puzzle', 'rhythm'], v = a.view; let dirsN = 2, dirWhy = 'side';
+  const NODIR = ['vn', 'card', 'puzzle', 'rhythm'], v = a.view.map(optBase); let dirsN = 2, dirWhy = 'side';
   if (v.some(x => x === 'top' || x === 'quarter')) { dirsN = 4; dirWhy = 'top'; }
   else if (v.includes('side')) { dirsN = 2; dirWhy = 'side'; }
   else if (v.length) { dirsN = 1; dirWhy = v.every(x => x === 'tp' || x === 'fp') ? '3d' : 'fixed'; }
@@ -1410,8 +1424,9 @@ function qWork() {
   const q = QS[S.qi];
   $('#qwork').innerHTML = `<section class="pnl qpnl" aria-label="${q.title}"><h2 class="ptab">${q.short}<small>${q.multi ? '복수 선택' : '단일 선택'}</small></h2>
     <div class="wtiles" role="group" aria-label="${q.title}">${q.opts.map(o => `<div class="tcell"><button type="button" class="wt" data-opt="${o[0]}" data-q="${q.id}" aria-pressed="${S.ans[q.id].includes(o[0])}">
-      <span class="tw">${icoTag(o[0])}</span><b>${esc(o[1])}</b><span class="d">${esc(o[2])}</span><span class="ck" aria-hidden="true">✓</span></button>${PREV[o[0]] ? `<button type="button" class="pv" data-pv="${o[0]}" aria-label="${o[1]} 미리보기">▶</button>` : ''}${/^c-/.test(o[0]) ? `<button type="button" class="tdel" data-del="${o[0]}" aria-label="${esc(o[1])} 장르 삭제" title="장르 삭제">✕</button>` : ''}</div>`).join('')}
+      <span class="tw">${icoTag(OBASE[o[0]] || o[0])}</span><b>${esc(o[1])}</b><span class="d">${esc(o[2])}</span><span class="ck" aria-hidden="true">✓</span></button>${PREV[o[0]] ? `<button type="button" class="pv" data-pv="${o[0]}" aria-label="${o[1]} 미리보기">▶</button>` : ''}${/^(c|cs|cv)-/.test(o[0]) ? `<button type="button" class="tdel" data-del="${o[0]}" aria-label="${esc(o[1])} ${q.short} 삭제" title="${q.short} 삭제">✕</button>` : ''}</div>`).join('')}
       ${q.id === 'budget' ? budgetCustomHTML() : ''}
+      ${q.id === 'style' || q.id === 'view' ? `<div class="tcell"><button type="button" class="wt add" data-newg="${q.id}"><span class="tw">${icoTag('custom')}</span><b>${q.short} 직접 등록</b><span class="d">목록에 없는 ${josa(q.short, '을', '를')} 등록하고, 견적 계산에 쓸 가장 비슷한 ${josa(q.short, '을', '를')} 고릅니다.</span></button></div>` : ''}
       ${q.id === 'genre' ? '<div class="tcell"><button type="button" class="wt add" data-newg><span class="tw">' + icoTag('custom') + '</span><b>장르 직접 등록</b><span class="d">목록에 없는 장르를 등록합니다. 등록한 장르는 ✕ 버튼으로 삭제할 수 있습니다.</span></button></div>' : ''}</div></section>`;
   paintIcos($('#qwork'));
   if (!matchMedia('(hover:hover)').matches) return; // 터치 화면은 ▶ 버튼으로만 미리보기
@@ -1460,8 +1475,8 @@ function gameReads(R) {
   return [
     ['budget', '예산', Bw == null ? '정하지 않음 → 월 5만 원 기준으로 계산합니다' : Bw === 0 ? '0원 → 무료 도구, 보유 도구, 직접 제작으로만 구성합니다' : Bw === Infinity ? '무제한 → 가격보다 품질을 우선해 에셋마다 가장 알맞은 도구를 고릅니다' : `${budTxt(Bw)} → 이 한도 안에서 효과가 큰 유료 도구부터 고릅니다(한 번 구매는 6개월로 나눠 계산)`],
     ['genre', '장르', S.ans.genre.length ? `${S.ans.genre.map(id => labelOf('genre', id)).join('·')} → 이 장르의 기본 에셋 수량을 씁니다` : '정하지 않음 → 에셋 0개에서 시작합니다(5단계에서 직접 입력)'],
-    ['style', '그림체', `${S.ans.style.filter(x => x !== 'unknown').length ? S.ans.style.map(id => labelOf('style', id)).join('·') : '정하지 않음'} → ${cls} 그림체로 분류합니다`],
-    ['view', '시점', `${S.ans.view.length ? S.ans.view.map(id => labelOf('view', id)).join('·') : '정하지 않음'} → ${R.dirsN === 1 ? '캐릭터마다 방향 그림 없이 1장' : `캐릭터 한 종을 ${R.dirsN}방향으로 그립니다`}`],
+    ['style', '그림체', `${S.ans.style.filter(x => x !== 'unknown').length ? S.ans.style.map(id => labelOf('style', id) + (OBASE[id] ? `(${labelOf('style', OBASE[id])} 기준)` : '')).join('·') : '정하지 않음'} → ${cls} 그림체로 분류합니다`],
+    ['view', '시점', `${S.ans.view.length ? S.ans.view.map(id => labelOf('view', id) + (OBASE[id] ? `(${labelOf('view', OBASE[id])} 기준)` : '')).join('·') : '정하지 않음'} → ${R.dirsN === 1 ? '캐릭터마다 방향 그림 없이 1장' : `캐릭터 한 종을 ${R.dirsN}방향으로 그립니다`}`],
   ];
 }
 function renderFx() {
@@ -1515,6 +1530,42 @@ function openNewGenre() {
     </form>`;
   const md = $('#md'); delete md.dataset.work; if (!md.open) md.showModal(); $('#ngName').focus();
 }
+/* 그림체·시점 직접 등록: 이름과 한 줄 설명, 견적 계산에 쓸 '가장 비슷한 항목'을 고른다 */
+const OPTX = {
+  style: { pre: 'cs-', what: '그림체', base: '견적 계산 기준 그림체', help: '고른 그림체의 분류(도트·2D·3D)로 맞는 도구를 고릅니다.', ph: ['예: 수채화풍 도트', '예: 번진 수채 느낌의 도트'], def: 'px32' },
+  view: { pre: 'cv-', what: '시점', base: '견적 계산 기준 시점', help: '고른 시점의 방향 수(1·2·4방향)로 캐릭터 그림 수를 계산합니다.', ph: ['예: 사선 횡스크롤', '예: 비스듬히 본 옆모습'], def: 'side' } };
+let OCN = 0;
+function addOpt(qid, label, desc, base) {
+  const X = OPTX[qid], q = QG(qid); label = String(label || '').trim().slice(0, 14) || ('새 ' + X.what);
+  const ex = q.opts.find(o => o[1] === label); if (ex) { if (!S.ans[qid].includes(ex[0])) S.ans[qid].push(ex[0]); return ex[0]; }
+  const id = X.pre + (++OCN); q.opts.push([id, label, String(desc || '').slice(0, 30) || `직접 만든 ${X.what} · ${labelOf(qid, base)} 기준`]); OBASE[id] = base; S.ans[qid].push(id); return id;
+}
+function openNewOpt(qid) {
+  const X = OPTX[qid], base = QG(qid).opts.filter(o => !/^(cs|cv)-/.test(o[0]) && o[0] !== 'unknown');
+  $('#mdIn').innerHTML = `<div class="md-h"><div><p class="kick">${X.what}</p><h2 id="mdT">${X.what} 직접 등록</h2><p class="qsub" style="margin-top:4px">등록한 ${josa(X.what, '은', '는')} 항목 오른쪽 위 ✕ 버튼으로 삭제할 수 있습니다.</p></div><button type="button" class="x" data-act="close" aria-label="닫기">×</button></div>
+    <form id="noF" data-q="${qid}" class="md-in" style="padding:0" novalidate>
+      <label class="f" for="noName">${X.what} 이름<input type="text" id="noName" maxlength="14" placeholder="${X.ph[0]}" required></label>
+      <label class="f" for="noDesc">한 줄 설명 (선택)<input type="text" id="noDesc" maxlength="30" placeholder="${X.ph[1]}"></label>
+      <label class="f" for="noBase">${X.base}<select class="sel" id="noBase">${base.map(o => `<option value="${o[0]}" ${o[0] === X.def ? 'selected' : ''}>${esc(o[1])} — ${esc(o[2])}</option>`).join('')}</select></label>
+      <p class="qsub" style="font-size:13.5px">${X.help}</p>
+      <p class="ngerr" id="noErr" role="alert"></p>
+      <div class="acts" style="display:flex;flex-wrap:wrap;gap:10px"><button type="submit" class="btn gold">등록</button></div>
+    </form>`;
+  const md = $('#md'); delete md.dataset.work; if (!md.open) md.showModal(); $('#noName').focus();
+}
+function delOpt(id) {
+  const qid = /^cs-/.test(id) ? 'style' : 'view', q = QG(qid), i = q.opts.findIndex(o => o[0] === id); if (i < 0) return; const name = q.opts[i][1];
+  q.opts.splice(i, 1); delete OBASE[id]; S.ans[qid] = S.ans[qid].filter(x => x !== id);
+  if (S.step === 'q') { hidePeek(); qWork(); qAfterChange(qid); } toast(`'${name}' ${josa(OPTX[qid].what, '이', '가')} 삭제되었습니다.`);
+}
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'noF') return; e.preventDefault();
+  const qid = e.target.dataset.q, X = OPTX[qid], nm = $('#noName').value.trim();
+  if (!nm) { $('#noErr').textContent = `${X.what} 이름을 입력하십시오.`; $('#noName').focus(); return; }
+  if (QG(qid).opts.some(o => o[1] === nm)) { $('#noErr').textContent = `동일한 이름의 ${josa(X.what, '이', '가')} 이미 등록되어 있습니다.`; return; }
+  const id = addOpt(qid, nm, $('#noDesc').value.trim(), $('#noBase').value); $('#md').close();
+  if (S.step === 'q') { qWork(); qAfterChange(qid); } toast(`'${labelOf(qid, id)}' ${josa(X.what, '이', '가')} 등록되었습니다. 견적은 '${labelOf(qid, OBASE[id])}' 기준으로 계산합니다.`);
+});
 function delGenre(id) {
   const i = QG('genre').opts.findIndex(o => o[0] === id); if (i < 0) return; const name = QG('genre').opts[i][1];
   QG('genre').opts.splice(i, 1); delete GEN[id]; S.ans.genre = S.ans.genre.filter(x => x !== id);
@@ -1939,7 +1990,7 @@ function renderReceipt() {
       <div class="rcp-top"><b>MAP</b><span>MY ASSET PRESET · 견적 영수증</span><small>${stamp}${PF.name ? ' · ' + esc(PF.name) + ' 님' : ''}</small></div>
       <div class="rsec"><p class="rk">게임</p><p class="rgame">${esc(game)}</p></div>
       <div class="rsec"><p class="rk"><span>에셋</span><span>담당 도구</span></p>
-        <ul class="rl">${R.assets.length ? R.assets.map(x => `<li class="ln"><span class="ri">${icoTag('a-' + x.id, 'sm')}${x.label} ${x.id === 'text' ? '' : `<em>×${S.cnt[x.id]}${x.unit}</em>`}${R.focus.includes(x.id) ? '<i class="rf">◆</i>' : ''}</span><span class="rt ${p.rows[x.id].own ? 'own' : p.rows[x.id].paid ? 'paid' : 'free'}">${esc(p.rows[x.id].n)}${p.rows[x.id].st === 'l' ? '<i class="lst">검증 전</i>' : ''}${p.rows[x.id].swap ? '<i class="sw-mk">직접 선택</i>' : ''}</span></li>`).join('') : '<li class="ln"><span class="ri">에셋 없음</span><span></span></li>'}</ul>
+        <ul class="rl">${R.assets.length ? R.assets.map(x => `<li class="ln"><span class="ri">${icoTag('a-' + x.id, 'sm')}${x.label} ${x.id === 'text' ? '' : `<em>×${S.cnt[x.id]}${x.unit}</em>`}${R.focus.includes(x.id) ? '<i class="rf">◆</i>' : ''}</span><span class="rt ${p.rows[x.id].own ? 'own' : p.rows[x.id].paid ? 'paid' : 'free'}">${p.rows[x.id].id && COMM.tools.some(t => t.id === p.rows[x.id].id) ? `<button type="button" class="tbtn" data-tool="${p.rows[x.id].id}" data-a="${x.id}">${esc(p.rows[x.id].n)}</button>` : esc(p.rows[x.id].n)}${p.rows[x.id].st === 'l' ? '<i class="lst">검증 전</i>' : ''}${p.rows[x.id].swap ? '<i class="sw-mk">직접 선택</i>' : ''}</span></li>`).join('') : '<li class="ln"><span class="ri">에셋 없음</span><span></span></li>'}</ul>
         <p class="rcalc ln">에셋 ${R.assetTotal}개 + 방향·애니메이션 추가 ${R.extra}장 = <b>총 제작 수량 ${R.make}장</b>${R.dirsN === 1 ? ' · 방향 그림 없음' : ` · 캐릭터마다 ${R.dirsN}방향`}</p></div>
       <div class="rsec"><p class="rk"><span>월 비용</span><span></span></p>
         <ul class="rl">${p.groups.length ? p.groups.map(g => `<li class="ln" data-p="${g.paid ? g.p : 0}"><span class="ri">${g.id && COMM.tools.some(x => x.id === g.id) ? `<button type="button" class="tbtn" data-tool="${g.id}">${esc(g.n)}</button>` : esc(g.n)}</span><span class="amt ${g.paid ? '' : g.own ? 'own' : 'free'}">${amt(g)}</span></li>`).join('') : '<li class="ln"><span class="ri">-</span><span class="amt free">0원</span></li>'}</ul></div>
@@ -1954,7 +2005,7 @@ function renderReceipt() {
         ${R.assets.map(x => { const all = R.alts[x.id], cur = all.find(a => a.cur), al = all.filter(a => !a.cur), sw = S.swap[x.id] && p.rows[x.id].swap; return `<details data-alt="${x.id}" ${S.altOpen === x.id ? 'open' : ''}><summary><b>${x.label}</b><span>${esc(p.rows[x.id].n)}${cur ? ` <i class="rkc">추천 ${cur.rank}위</i>` : ''}</span><em>${al.length}개</em></summary>
           ${sw ? `<button type="button" class="btn2 unsw" data-unswap="${x.id}">자동 견적으로 되돌리기</button>` : ''}
           ${cur ? `<p class="fxl" style="padding:0 12px 6px">지금 배정: ${esc(cur.n)} · 점수 ${cur.score} · ${esc(cur.why.join(' · '))}</p>` : `<p class="fxl" style="padding:0 12px 6px">지금 배정: ${esc(p.rows[x.id].n)}(도구 없이 직접 제작 또는 무료 자료)</p>`}
-          ${al.length ? `<ul class="alts">${al.map(a => `<li><span class="an"><i class="rkn">${a.rank}위</i><button type="button" class="tbtn" data-tool="${a.id}">${esc(a.n)}</button>${a.st === 'l' ? '<i class="lst">검증 전</i>' : ''}</span><span class="ap">${costTxt(a)}${a.fits ? '' : ' <i class="ovr">예산 초과</i>'}</span><small>점수 ${a.score} · ${esc(a.why.join(' · '))}${a.note ? ' · ' + esc(a.note) : ''}</small><button type="button" class="btn2 sw" data-swap="${x.id}" data-to="${a.id}" aria-label="${josa(x.label, '을', '를')} ${esc(ro(a.n, a.id))} 바꾸기">이걸로</button></li>`).join('')}</ul>` : '<p class="fxl" style="padding:0 12px 10px">지금 그림체에 맞는 다른 도구가 없습니다.</p>'}</details>`; }).join('')}</section>` : ''}
+          ${al.length ? `<ul class="alts">${al.map(a => `<li><span class="an"><i class="rkn">${a.rank}위</i><button type="button" class="tbtn" data-tool="${a.id}" data-a="${x.id}">${esc(a.n)}</button>${a.st === 'l' ? '<i class="lst">검증 전</i>' : ''}</span><span class="ap">${costTxt(a)}${a.fits ? '' : ' <i class="ovr">예산 초과</i>'}</span><small>점수 ${a.score} · ${esc(a.why.join(' · '))}${a.note ? ' · ' + esc(a.note) : ''}</small><button type="button" class="btn2 sw" data-swap="${x.id}" data-to="${a.id}" aria-label="${josa(x.label, '을', '를')} ${esc(ro(a.n, a.id))} 바꾸기">이걸로</button></li>`).join('')}</ul>` : '<p class="fxl" style="padding:0 12px 10px">지금 그림체에 맞는 다른 도구가 없습니다.</p>'}</details>`; }).join('')}</section>` : ''}
       <div class="acts"><button type="button" class="btn gold" data-go="save">견적 저장</button><button type="button" class="btn2" data-go="assets">에셋 수정</button><button type="button" class="btn2" data-go="q">게임 정보 수정</button><button type="button" class="btn2" data-prof>보유 도구 변경</button></div>
     </aside></div>`;
   nav(''); hud(); paintIcos($('#main'));
@@ -1970,6 +2021,41 @@ function renderReceipt() {
   lines.forEach((l, i) => at(T + i * 160, () => { l.style.opacity = ''; l.classList.add('in'); if (l.dataset.p) { run += +l.dataset.p; roll($('#sumB'), run, 260); } }));
   at(T + lines.length * 160 + 200, () => { bump($('#coin'), 'spin'); $('#useB').style.width = (R.B === Infinity ? 0 : R.B ? Math.min(100, R.eff / R.B * 100) : 0) + '%'; roll($('#sumB'), p.price, 300); });
   at(T + lines.length * 160 + 900, finish);
+}
+
+/* ---------- 견적서 도구 미리보기: 도구 이름에 마우스를 올리면 커뮤니티에 올라온 그 도구의 대표 결과물을 보여 준다 ----------
+   대표 결과물: 공개된 결과물 가운데 '비슷한 경험'이 많은 순서(같으면 도움됨, 별점 순)로 3개. 견적서의 에셋 줄에서 올렸으면 그 에셋 종류의 결과물을 먼저 보인다.
+   누르면 지금처럼 커뮤니티의 도구 페이지로 간다. 마우스가 없는 화면(터치)에서는 띄우지 않는다 */
+const A2CAT = { char: 'obj', bg: 'scene', ui: 'ui', illus: 'illus', sfx: 'sfx', bgm: 'bgm', text: 'text' };
+const TPV = { el: null, t: 0, for: null };
+function tpvWorks(id, aid) {
+  const cat = A2CAT[aid], list = COMM.works.filter(w => w.t === id && !w.pending);
+  return list.slice().sort((a, b) => (cat ? (b.cat === cat) - (a.cat === cat) : 0) || (b.same || 0) - (a.same || 0) || (b.helpful || 0) - (a.helpful || 0) || b.star - a.star).slice(0, 3);
+}
+function tpvShow(btn) {
+  const t = tool(btn.dataset.tool); if (!t) return;
+  if (!TPV.el) { TPV.el = document.createElement('div'); TPV.el.className = 'tpv'; TPV.el.setAttribute('role', 'tooltip'); TPV.el.id = 'tpv'; document.body.appendChild(TPV.el); }
+  const ws = tpvWorks(t.id, btn.dataset.a), st = tStar(t), n = worksOf(t.id).filter(w => !w.pending).length;
+  TPV.el.innerHTML = `<div class="tpv-h"><b>${esc(t.name)}</b><span>${st ? `<i class="star">★ ${st.toFixed(1)}</i> · ` : ''}결과물 ${n}개${btn.dataset.a ? ` · ${esc(AS.find(x => x.id === btn.dataset.a).label)} 기준` : ''}</span></div>
+    ${ws.length ? `<ul class="tpv-l">${ws.map((w, i) => `<li style="--i:${i}">${w.img ? `<img src="${w.img}" alt="">` : `<canvas width="120" height="80" data-tpv="${w.id}" aria-hidden="true"></canvas>`}<span><b>${esc(w.title)}</b><small>비슷한 경험 ${w.same || 0} · <i class="star">★ ${w.star.toFixed(1)}</i> · ${esc(CATN[w.cat] || '')}</small></span></li>`).join('')}</ul>`
+      : '<p class="tpv-e">아직 커뮤니티에 올라온 결과물이 없습니다.</p>'}
+    <p class="tpv-f">누르면 도구 페이지에서 후기와 결과물을 더 볼 수 있습니다.</p>`;
+  TPV.el.querySelectorAll('canvas[data-tpv]').forEach(c => { const w = COMM.works.find(x => x.id === c.dataset.tpv); if (w) workArt(c, w); });
+  btn.setAttribute('aria-describedby', 'tpv'); TPV.for = btn;
+  const r = btn.getBoundingClientRect(), pw = Math.min(340, innerWidth - 24), ph = TPV.el.offsetHeight || 300;
+  const left = clp(r.left + r.width / 2 - pw / 2, 12, innerWidth - pw - 12), below = r.bottom + 10 + ph < innerHeight - 8 || r.top < ph + 18;
+  Object.assign(TPV.el.style, { width: pw + 'px', left: left + 'px', top: (below ? r.bottom + 10 : r.top - 10 - ph) + 'px' });
+  TPV.el.classList.toggle('up', !below); void TPV.el.offsetWidth; TPV.el.classList.add('on');
+}
+function tpvHide() { clearTimeout(TPV.t); if (TPV.for) TPV.for.removeAttribute('aria-describedby'); TPV.for = null; if (TPV.el) TPV.el.classList.remove('on'); }
+if (matchMedia('(hover:hover)').matches) {
+  const target = e => e.target.closest && e.target.closest('.rcpw .tbtn[data-tool]');
+  document.addEventListener('mouseover', e => { const b = target(e); if (!b || b === TPV.for) return; clearTimeout(TPV.t); TPV.t = setTimeout(() => tpvShow(b), 220); });
+  document.addEventListener('mouseout', e => { const b = target(e); if (b && !b.contains(e.relatedTarget)) tpvHide(); });
+  document.addEventListener('focusin', e => { const b = target(e); if (b) { clearTimeout(TPV.t); tpvShow(b); } });
+  document.addEventListener('focusout', e => { if (target(e)) tpvHide(); });
+  addEventListener('scroll', () => { if (TPV.el && TPV.el.classList.contains('on')) tpvHide(); }, { passive: true }); /* 떠 있는 미리보기만 닫는다(띄우기 직전의 스크롤은 무시) */
+  document.addEventListener('click', () => tpvHide(), true);
 }
 
 /* ---------- 카드 미리보기: 짧게 반복되는 소개 장면 ---------- */
@@ -2467,7 +2553,7 @@ function poolPrice(p) {
   return s !== '무료' && p.plans.some(x => !x.m && !x.o) ? '무료 · ' + s : s;
 }
 /* 그림체 → 도구 분류(도트·2D·3D). 그림체를 고르지 않았으면 견적 규칙과 같이 도트로 본다 */
-function styleCls() { const real = S.ans.style.filter(s => s !== 'unknown'); return real.length ? [...new Set(real.map(s => /^px/.test(s) ? 'pixel' : s === 'lowpoly' || s === 'toon3d' ? '3d' : '2d'))] : ['pixel']; }
+function styleCls() { const real = S.ans.style.map(optBase).filter(s => s !== 'unknown'); return real.length ? [...new Set(real.map(s => /^px/.test(s) ? 'pixel' : s === 'lowpoly' || s === 'toon3d' ? '3d' : '2d'))] : ['pixel']; }
 /* 로/으로: 이름이 영문이면 한글 별칭의 발음으로 고른다(예: Poly Haven → 폴리 헤이븐으로) */
 function ro(name, id) {
   const p = id && poolT(id), hg = w => /[가-힣]$/.test(w), w = hg(name) ? name : (p && p.alias.find(hg)) || name, k = w.slice(-1).charCodeAt(0);
@@ -2756,8 +2842,8 @@ document.addEventListener('click', e => {
   if (t.dataset.opt) return pickOpt(t.dataset.opt, t);
   if (t.dataset.qs) { S.qi = +t.dataset.qs; renderQ(); window.scrollTo({ top: 0 }); return; }
   if (t.hasAttribute('data-prof')) { openProfile(); return; }
-  if (t.hasAttribute('data-newg')) { openNewGenre(); return; }
-  if (t.dataset.del) { delGenre(t.dataset.del); return; }
+  if (t.hasAttribute('data-newg')) { if ((t.dataset.newg || 'genre') === 'genre') openNewGenre(); else openNewOpt(t.dataset.newg); return; }
+  if (t.dataset.del) { if (/^c-/.test(t.dataset.del)) delGenre(t.dataset.del); else delOpt(t.dataset.del); return; }
   if (t.dataset.inc || t.dataset.dec) { const id = t.dataset.inc || t.dataset.dec, x = AS.find(z => z.id === id); S.cnt[id] = Math.max(0, S.cnt[id] + (t.dataset.inc ? x.step : -x.step)); if (!S.cnt[id]) S.focus = S.focus.filter(z => z !== id); slotUpdate(id); const nb = document.querySelector(`[data-${t.dataset.inc ? 'inc' : 'dec'}="${id}"]`); if (nb) nb.focus(); return; }
   if (t.dataset.canim) { const c = S.chars.find(x => x.id === t.dataset.canim); if (!c) return; c.anim = t.dataset.v; slotUpdate('char'); const nb = document.querySelector(`[data-canim="${c.id}"][data-v="${c.anim}"]`); if (nb) nb.focus(); return; }
   if (t.dataset.cdel) { const k = S.chars.findIndex(x => x.id === t.dataset.cdel); if (k < 0) return; const nm = S.chars[k].name; S.chars.splice(k, 1); syncChars(); slotUpdate('char'); toast(`'${nm}' 캐릭터를 지웠습니다.`); return; }

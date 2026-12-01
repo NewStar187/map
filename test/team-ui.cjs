@@ -15,7 +15,7 @@ const OUT = path.resolve(__dirname, 'shots'); require('fs').mkdirSync(OUT, { rec
   const rows = () => ev(() => [...document.querySelectorAll('.rcp .rl')[0].querySelectorAll('li')].map(l => l.innerText.replace(/\s+/g, ' ')));
   await p.addInitScript(() => { try { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('map.tut.seen', '1'); /* 첫 방문 튜토리얼 안내는 아래 전용 단계에서 검사한다 */ } catch (e) {} });
   await p.goto(F); await p.waitForTimeout(500);
-  await p.evaluate(() => __t.ev('Object.assign(window, { refreshHome, POOL, COMM, PF, S, compute, go, loadExample, openProfile, openUpload, tool, ro, $, poolT, GAMES, VIEWS, HOOK, flowLoad, classifyPath, countFiles, parseRepo })'));
+  await p.evaluate(() => __t.ev('Object.assign(window, { QS, labelOf, flowSnap, refreshHome, POOL, COMM, PF, S, compute, go, loadExample, openProfile, openUpload, tool, ro, $, poolT, GAMES, VIEWS, HOOK, flowLoad, classifyPath, countFiles, parseRepo })'));
   await step('load', () => ev(() => ({ pool: POOL.length, comm: COMM.tools.length, listed: COMM.tools.filter(t => t.listed).length, ase: tool('aseprite').price })));
   await step('example receipt', async () => { await ev(() => { localStorage.clear(); PF.own = []; PF.custom = []; loadExample(); }); await receipt(); await shot('receipt', true);
     return { rows: await rows(), sum: await ev(() => $('#sumB').textContent), alts: await ev(() => Object.fromEntries(Object.entries(compute().alts).map(([k, v]) => [k, v.length]))) }; });
@@ -118,6 +118,26 @@ const OUT = path.resolve(__dirname, 'shots'); require('fs').mkdirSync(OUT, { rec
     await p.click('.wt[data-opt="bu"]'); await p.waitForTimeout(150);
     const b2 = await ev(() => ({ ans: S.ans.budget[0], on: document.querySelector('.bcust').classList.contains('on') }));
     if (!e1 || a.ans !== 'c:12345' || !a.on || a.pressed || b2.ans !== 'bu' || b2.on) throw new Error(JSON.stringify({ e1, a, b2 })); return { e1, a, b2 }; });
+  await step('견적서 도구 이름에 마우스를 올리면 대표 결과물 미리보기', async () => {
+    if (TAG !== 'team-d') return 'skip(좁은 화면)';
+    await ev(() => { S.swap = {}; PF.own = []; loadExample(); S.ans.budget = ['b10']; go('receipt'); document.querySelector('#skip').click(); }); await p.waitForTimeout(1200);
+    await p.hover('.rcp .rl .tbtn[data-a="char"]'); await p.waitForTimeout(600);
+    const r = await ev(() => ({ on: !!document.querySelector('.tpv.on'), same: [...document.querySelectorAll('.tpv-l small')].map(x => +(x.innerText.match(/비슷한 경험 (\d+)/) || [0, -1])[1]), cats: [...document.querySelectorAll('.tpv-l small')].map(x => x.innerText.includes('캐릭터')) }));
+    await p.mouse.move(2, 2); await p.waitForTimeout(300); const off = await ev(() => !document.querySelector('.tpv.on'));
+    if (!r.on || !r.same.length || r.same.some((v, i) => i && r.same[i - 1] < v) || !r.cats.every(Boolean) || !off) throw new Error(JSON.stringify({ r, off })); return { r, off }; });
+  await step('그림체·시점 직접 등록 → 기준으로 견적 계산 → 저장·불러오기 유지 → 삭제', async () => {
+    await ev(() => { S.swap = {}; PF.own = []; loadExample(); S.ans.style = []; S.ans.view = []; S.ans.budget = ['c:25000']; S.qi = QS.findIndex(q => q.id === 'style'); go('q'); }); await p.waitForTimeout(200);
+    await p.click('[data-newg="style"]'); await p.waitForTimeout(150); await p.fill('#noName', '수채화풍 로우폴리'); await p.selectOption('#noBase', 'lowpoly'); await p.click('#noF button[type=submit]'); await p.waitForTimeout(200);
+    await ev(() => { S.qi = QS.findIndex(q => q.id === 'view'); go('q'); }); await p.waitForTimeout(200);
+    await p.click('[data-newg="view"]'); await p.waitForTimeout(150); await p.fill('#noName', '사선 탑뷰'); await p.selectOption('#noBase', 'top'); await p.click('#noF button[type=submit]'); await p.waitForTimeout(200);
+    const a = await ev(() => { const R = compute(); return { style: S.ans.style.slice(), view: S.ans.view.slice(), cls: R.cls, three: R.three, dirs: R.dirsN, tiles: document.querySelectorAll('.wt[data-opt^="cv-"]').length, fx: document.querySelector('#fx').innerText.includes('사선 탑뷰(탑다운 기준)') }; });
+    const snap = await ev(() => JSON.stringify(flowSnap()));
+    const b2 = await p.evaluate((sn) => { S.ans.style = []; S.ans.view = []; S.ans.budget = []; flowLoad(JSON.parse(sn)); const R = compute(); return { style: S.ans.style.map(id => labelOf('style', id)), view: S.ans.view.map(id => labelOf('view', id)), cls: R.cls, dirs: R.dirsN, budget: S.ans.budget[0] }; }, snap);
+    await ev(() => { S.qi = QS.findIndex(q => q.id === 'view'); go('q'); }); await p.waitForTimeout(150);
+    await p.click('.tcell .tdel[data-del^="cv-"]'); await p.waitForTimeout(150);
+    const c = await ev(() => ({ view: S.ans.view.slice(), opts: QS.find(q => q.id === 'view').opts.filter(o => /^cv-/.test(o[0])).length, dirs: compute().dirsN }));
+    if (!a.style.some(x => /^cs-/.test(x)) || a.cls.join() !== '3d' || !a.three || a.dirs !== 4 || !a.tiles || !a.fx || b2.style.join() !== '수채화풍 로우폴리' || b2.view.join() !== '사선 탑뷰' || b2.cls.join() !== '3d' || b2.dirs !== 4 || b2.budget !== 'c:25000' || c.view.length || c.opts) throw new Error(JSON.stringify({ a, b2, c }));
+    return { a, b2, c }; });
   await step('h-overflow', () => ev(() => document.documentElement.scrollWidth - innerWidth));
   console.log('errors total', errs.length); await b.close();
 })();

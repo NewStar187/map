@@ -10,7 +10,8 @@ function saveLocalGames() { try { localStorage.setItem('map.games', JSON.stringi
 /* 지금 견적 조건 전체(직접 만든 장르 포함) */
 function flowSnap() {
   return { ans: JSON.parse(JSON.stringify(S.ans)), cnt: S.cnt ? Object.assign({}, S.cnt) : null, cntFor: S.cntFor, chars: S.chars ? S.chars.map(c => ({ name: c.name, anim: c.anim })) : null, focus: S.focus.slice(), swap: Object.assign({}, S.swap || {}),
-    genres: QG('genre').opts.filter(o => /^c-/.test(o[0]) && S.ans.genre.includes(o[0])).map(o => ({ id: o[0], label: o[1], desc: o[2], gen: GEN[o[0]], basis: GBASIS[o[0]] })) };
+    genres: QG('genre').opts.filter(o => /^c-/.test(o[0]) && S.ans.genre.includes(o[0])).map(o => ({ id: o[0], label: o[1], desc: o[2], gen: GEN[o[0]], basis: GBASIS[o[0]] })),
+    opts: ['style', 'view'].flatMap(k => QG(k).opts.filter(o => OBASE[o[0]] && S.ans[k].includes(o[0])).map(o => ({ q: k, id: o[0], label: o[1], desc: o[2], base: OBASE[o[0]] }))) };
 }
 function flowLoad(f) {
   resetFlow();
@@ -20,9 +21,16 @@ function flowLoad(f) {
     if (ex) { remap[g.id] = ex[0]; return; }
     const id = 'c-' + (++CG); QG('genre').opts.push([id, g.label, g.desc || '직접 만든 장르']); GEN[id] = Object.assign({}, g.gen || {}); if (g.basis) GBASIS[id] = g.basis; remap[g.id] = id;
   });
+  (f.opts || []).forEach(o => {
+    if (!OPTX[o.q] || !QG(o.q).opts.some(x => x[0] === o.base)) return;
+    const ex = QG(o.q).opts.find(x => x[1] === o.label);
+    if (ex) { remap[o.id] = ex[0]; return; }
+    const id = OPTX[o.q].pre + (++OCN); QG(o.q).opts.push([id, o.label, o.desc || '']); OBASE[id] = o.base; remap[o.id] = id;
+  });
   S.ans = JSON.parse(JSON.stringify(f.ans || S.ans));
   S.ans.genre = S.ans.genre.map(id => remap[id] || id).filter(id => QG('genre').opts.some(o => o[0] === id));
-  ['style', 'view', 'budget'].forEach(k => { S.ans[k] = (S.ans[k] || []).filter(id => QG(k).opts.some(o => o[0] === id)); });
+  ['style', 'view'].forEach(k => { S.ans[k] = (S.ans[k] || []).map(id => remap[id] || id).filter(id => QG(k).opts.some(o => o[0] === id)); });
+  S.ans.budget = (S.ans.budget || []).filter(id => budgetWon(id) != null); /* 직접 입력한 예산(c:금액)도 유지한다 */
   if (f.cnt) { S.cnt = Object.assign({}, f.cnt); S.cntFor = S.ans.genre.join(','); S.chars = Array.isArray(f.chars) ? f.chars.map(c => newChar(c.name, c.anim)) : seedChars(S.cnt.char); }
   S.focus = (f.focus || []).slice(); S.swap = Object.assign({}, f.swap || {});
   ensureCounts();
