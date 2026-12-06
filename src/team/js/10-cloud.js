@@ -206,7 +206,7 @@ function maybeGate() {
 }
 function drawLogin() {
   if (LG.gate) {
-    $('#mdIn').innerHTML = `<div class="md-h"><div><p class="kick">MAP · My Asset Preset</p><h2 id="mdT">어떻게 시작할까요?</h2><p class="qsub" style="margin-top:4px">게임 정보와 에셋을 고르면 필요한 AI 도구 조합과 월 비용을 견적서로 안내합니다.</p></div></div>
+    $('#mdIn').innerHTML = `<div class="md-h"><div><p class="kick">MAP · My Asset Preset</p><h2 id="mdT">어떻게 시작할까요?</h2><p class="qsub" style="margin-top:4px">실제 사용 후기를 바탕으로, 예산 안에서 내 게임에 꼭 맞는 AI 도구 조합을 견적서로 뽑아 드립니다.</p></div></div>
     <div class="gate">
       <button type="button" class="gate-b main" data-lg="google"><span class="g" aria-hidden="true">G</span><b>Google로 로그인</b><small>견적서 저장·관리, 결과물 올리기, 평가 남기기를 모두 쓸 수 있습니다. 처음 로그인하면 계정이 만들어지고 토큰 30개를 받습니다.</small></button>
       <button type="button" class="gate-b" data-lg="guest"><span class="g gg" aria-hidden="true">👤</span><b>게스트로 이용해 보기</b><small>견적 작성과 커뮤니티 둘러보기만 가능합니다. 견적서 저장·관리는 할 수 없습니다.</small></button>

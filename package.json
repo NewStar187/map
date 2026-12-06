@@ -8,6 +8,7 @@
     "lock:update": "node tools/lock.mjs update",
     "team:export": "node tools/team-export.mjs",
     "team:merge": "node tools/team-merge.mjs",
+    "demo:export": "node tools/demo-export.mjs",
     "test": "node --test test/*.test.mjs",
     "test:ui": "node build.mjs && node test/team-ui.cjs 1440 900 d && node test/team-ui.cjs 390 844 m && node test/team-cloud.cjs && node test/team-sweep.cjs 1440 && node test/team-sweep.cjs 390 && node test/ui-smoke.cjs 1440 900 d && node test/ui-smoke.cjs 390 844 m && node test/ai-assist.cjs && node test/cloud-flow.cjs",
     "test:live": "node build.mjs && node test/cloud-live.cjs",
